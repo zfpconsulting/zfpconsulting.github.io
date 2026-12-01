@@ -243,11 +243,11 @@ const prijmy=k=>{const pr=((k==="klient"?P.klient:P.partner)||{}).prace,zO=!pr||
 const VYH=()=>"bydlení, jídlo, doprava, děti, splátky, volný čas…"+(get(P,"vydaje.vcetne")===true?" <b>včetně</b> toho, co teď platíte na spoření, investice a pojištění":" <b>bez</b> spoření, investic a pojistného");
 const vydaje=k=>`${money("Měsíční výdaje celkem",k+".vydaje_osobni",{h:VYH()})}
  ${money("Z toho na společnou domácnost",k+".vydaje_dom",{h:"co by domácnost platila dál, i kdybyste tu nebyl/a (bydlení, jídlo, děti, splátky)"})}`;
-const ioldpBox=k=>{const f=FILES[k],m=(P.ioldp||{})[k];return `<div class="file${ec(k+".ioldp")}" data-segp="${k}.ioldp"><span class="nm"><b>IOLDP – ${esc(pNm(k))}</b>
-   <small>${f?`<span class="ok">${esc(f.name)}</span> · ${Math.max(1,Math.round(f.size/1024))} kB`:m&&m.pozdeji?"pošlu později":"Výpis důchodového pojištění z ePortálu ČSSZ (PDF)"}</small></span>
+const ioldpBox=k=>{const f=FILES[k],m=(P.ioldp||{})[k],ok=!!(m&&m.ok);return `<div class="file${ec(k+".ioldp")}" data-segp="${k}.ioldp"><span class="nm"><b>IOLDP – ${esc(pNm(k))}</b>
+   <small>${f?`<span class="ok">${esc(f.name)}</span> · ${Math.max(1,Math.round(f.size/1024))} kB`:ok?`<span class="ok">${esc(m.name||"IOLDP")}</span>`:m&&m.pozdeji?"pošlu později":"Výpis důchodového pojištění z ePortálu ČSSZ (PDF)"}${m&&m.txt?` · ${esc(m.txt)}`:""}</small></span>
    <a class="btn btn--ghost btn--s" href="${ESSZ}" target="_blank" rel="noopener noreferrer">Přejít na ePortál ČSSZ</a>
-   <button type="button" class="btn btn--secondary btn--s" data-ioldp="${k}">${f?"Vyměnit":"Vložit IOLDP"}</button></div>
-   ${f?"":chk("IOLDP teď nemám – pošlu ho poradci později","ioldp."+k+".pozdeji")}${em(k+".ioldp")}`};
+   <button type="button" class="btn btn--secondary btn--s" data-ioldp="${k}">${f||ok?"Vyměnit":"Vložit IOLDP"}</button></div>
+   ${f||ok?"":chk("IOLDP teď nemám – pošlu ho poradci později","ioldp."+k+".pozdeji")}${em(k+".ioldp")}`};
 
 /* ---------- sekce: h = obsah, miss = co chybí [cesta, text] (vše povinné, kromě poznámky) ---------- */
 const digits=s=>String(s||"").replace(/\D/g,"");
@@ -679,14 +679,34 @@ document.addEventListener("click",e=>{
   const d=e.target.closest("[data-del]");if(d){const ps=d.dataset.del.split("."),i=+ps.pop(),L=get(P,ps.join("."));L.splice(i,1);render();save();return}
   const io=e.target.closest("[data-ioldp]");if(io){pickIoldp(io.dataset.ioldp);return}
   if(e.target.id==="goMiss"){goMissing();return}
-  if(e.target.id==="bDone"||e.target.id==="bDone2"){clearTimeout(saveT);parent.postMessage({type:"dz:change",plan:P,close:true},location.origin);return}
+  const dn=e.target.closest("#bDone,#bDone2");   /* closest: klik na text uvnitř tlačítka (span „– zpět na plán“) taky zavře */
+  if(dn){const go=()=>{clearTimeout(saveT);parent.postMessage({type:"dz:change",plan:P,close:true},location.origin)};
+    if(PEND){dn.disabled=true;PEND.then(go,go)}else go();return}
   if(e.target.id==="bClr"){confirmSheet("Smazat vyplněné odpovědi z tohoto zařízení?",{okLabel:"Smazat",danger:true}).then(ok=>{if(!ok)return;P=blank();Object.keys(FILES).forEach(k=>delete FILES[k]);tried=false;try{localStorage.removeItem(DRAFT)}catch(err){}render()});return}
   if(e.target.id==="bSend"){send();return}
 });
 const MAXF=4*1024*1024;
 function pickIoldp(k){const i=document.createElement("input");i.type="file";i.accept=".pdf,application/pdf,image/*";i.hidden=true;
   i.addEventListener("change",()=>{const f=i.files[0];i.remove();if(!f)return;if(f.size>MAXF){toast("Soubor je větší než 4 MB – zkuste PDF přímo z ePortálu");return}
-    FILES[k]=f;P.ioldp=P.ioldp||{};P.ioldp[k]={name:f.name,size:f.size};render();save()});document.body.append(i);i.click()}
+    FILES[k]=f;P.ioldp=P.ioldp||{};P.ioldp[k]={name:f.name,size:f.size};render();save();
+    if(EMB){PEND=ioldpDoPlanu(k,f).catch(e=>console.warn("IOLDP",e)).then(()=>{PEND=null})}});document.body.append(i);i.click()}
+/* v plánu: soubor se nikam neukládá, ale čísla z něj (OVZ, starobní, invalidní I.–III., vdovský, sirotčí, důchodový věk) se hned zapíšou do plánu
+   a uloží s ním. Čtení stejnou funkcí jako Důchodová kalkulačka (duchod.js). Hotovo počká, až čtení doběhne – jinak by se čísla při zavření ztratila. */
+let PEND=null,DKP=null;
+const dkLoad=()=>DKP||(DKP=new Promise((res,rej)=>{if(window.DuchodCalc&&window.DuchodCalc.fromIoldp)return res(window.DuchodCalc);
+  const sc=document.createElement("script");sc.src="duchod.js?v=12";sc.onload=()=>window.DuchodCalc&&window.DuchodCalc.fromIoldp?res(window.DuchodCalc):rej(new Error("duchod.js"));sc.onerror=()=>rej(new Error("duchod.js"));document.head.append(sc)}).catch(e=>{DKP=null;throw e}));
+async function ioldpDoPlanu(k,f){
+  const m=(P.ioldp||{})[k];if(!m)return;
+  let r=null;try{r=await(await dkLoad()).fromIoldp(f)}catch(e){r=null}
+  if(!P.ioldp||P.ioldp[k]!==m)return;   /* mezitím vyměněno za jiný soubor */
+  const o=P[k]=P[k]||{};
+  if(r&&(r.res||r.ovz||r.ret)){
+    if(r.ovz)o.ovz=r.ovz;if(r.ret)o.duchod=r.ret;
+    if(r.res){o.inv1=r.res.i1;o.inv2=r.res.i2;o.inv3=r.res.i3;o.starobni=r.res.sta;o.vdovsky=r.res.wid;o.sirotci=r.res.orp}
+    m.ok=true;m.txt=r.res?"čísla uložená v plánu":"načteno jen částečně – doplň zbytek v plánu";
+    toast(r.res?"IOLDP načteno – čísla jsou v plánu":"IOLDP načteno jen částečně – zbytek doplň v plánu")}
+  else{m.ok=false;m.txt="čísla se nepodařilo přečíst (sken?) – zadej je ručně v plánu";toast("Z IOLDP nejdou přečíst čísla (asi sken) – zadej je ručně v plánu")}
+  render();save()}
 
 /* ---------- odeslání: kompletní → zašifrovat veřejným klíčem poradce → schránka ---------- */
 const b64=async f=>DzCrypto.b64u(new Uint8Array(await f.arrayBuffer()));
@@ -727,7 +747,7 @@ function load(pl){const b=blank();P=Object.assign(b,JSON.parse(JSON.stringify(pl
   /* odpovědi Ano/Ne odvodit z už vyplněných seznamů (plán z Pipeline) */
   [["deti_ma","deti"],["docasne_ma","docasne"],["majetek_ma","majetek"],["nefin_ma","nefin"],["uvery_ma","uvery"],["cile_ma","cile"]].forEach(([q,l])=>{if(P.kontakt[q]==null&&P[l].length)P.kontakt[q]=true});
   if(P.kontakt.renta_ma==null&&+P.renta.mesicne>0)P.kontakt.renta_ma=true;if(P.kontakt.zp_ma==null&&+P.pojisteni.zivotni.stav>0)P.kontakt.zp_ma=true;
-  if(P.ioldp)Object.keys(P.ioldp).forEach(k=>{if(!FILES[k]&&!P.ioldp[k].pozdeji)delete P.ioldp[k]});}
+  if(P.ioldp)Object.keys(P.ioldp).forEach(k=>{if(!FILES[k]&&!P.ioldp[k].pozdeji&&!P.ioldp[k].ok)delete P.ioldp[k]});}
 buttons();
 if(EMB){addEventListener("message",e=>{if(e.origin!==location.origin||e.source!==parent||!e.data||e.data.type!=="dz:init")return;load(e.data.plan);render()});parent.postMessage({type:"dz:ready"},location.origin)}
 else if(ONLY){sent=true;renderSent();loadSlots()}

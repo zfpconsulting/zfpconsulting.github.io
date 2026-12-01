@@ -115,6 +115,19 @@ async function pdfText(file){
   return out;
 }
 
+/* IOLDP (PDF / text) → čísla pro finanční plán: přečte údaje a hned spočítá důchody stejně jako záložka Důchodová kalkulačka.
+   Používá ji dotazník uvnitř finančního plánu. Sken (bez textu) nebo nečitelné PDF vrátí found=[] – čísla se pak zadají ručně. */
+async function fromIoldp(file){
+  const isPdf=/pdf/i.test(file&&file.type||"")||/\.pdf$/i.test(file&&file.name||"");
+  let text="";
+  try{text=isPdf?await pdfText(file):(/^text\//.test(file.type||"")||/\.txt$/i.test(file.name||"")?await file.text():"")}catch(e){text=""}
+  const r=parseIoldp(text),f=r.fields||{};
+  const R=calc({ioldp:"",ovz:"",vz:"",staIoldp:"",tY:"",tD:"",nY:"",nD:"",ret:"",evt:todayStr(),dopPct:100,kids:1,pvDead:"",...f});
+  const out={found:r.found,missing:r.missing,ok:!!R.ok,ovz:f.ovz||null,ret:f.ret||"",ioldp:f.ioldp||"",res:null};
+  if(R.ok)out.res={sta:R.sta.total,i1:R.i1.total,i2:R.i2.total,i3:R.i3.total,wid:R.wid.total,orp:R.orp.total};
+  return out;
+}
+
 /* ================= formát ================= */
 const nf0=new Intl.NumberFormat("cs-CZ",{maximumFractionDigits:0});
 const kc=n=>isFinite(n)?nf0.format(Math.round(n))+" Kč":"–";
@@ -396,5 +409,5 @@ function mount(root,opts={}){
   return{redraw:draw,refreshClients(){const box=root.querySelector("#dk_cl");if(box&&!box.hidden)csList();else csClose()},select(id){load(id)},state:()=>st};
 }
 
-window.DuchodCalc={mount,math:{PAR,reduce,doba,dopocet,calc,paramsFor,parseIoldp,zapPct,sazba}};
+window.DuchodCalc={mount,fromIoldp,math:{PAR,reduce,doba,dopocet,calc,paramsFor,parseIoldp,zapPct,sazba}};
 })();

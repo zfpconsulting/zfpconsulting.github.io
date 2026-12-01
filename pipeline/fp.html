@@ -4589,7 +4589,7 @@ function mixInit(I){const N=I.nastaveni=I.nastaveni||{};
 const mixSum=(I,k)=>((I.nastaveni||{})[k]||[]).reduce((a,x)=>a+(+x.w||0),0);
 /* co klient napsal v dotazníku a do výpočtu nejde (kontakt, povolání, sporty, poznámka) */
 function dzInfo(I){const K=I.kontakt||{},ppl=[I.klient||{}].concat(I.partner&&I.partner.zapnuto?[I.partner]:[]);
-  const it=[I.partner&&I.partner.zapnuto&&I.fin&&typeof I.fin.spolecne==="boolean"&&(I.fin.spolecne?"společné finance":"finance zvlášť – plán pro každého"),K.stav&&({svobodny:"svobodný/á",zenaty:"ženatý / vdaná",partner:"s partnerem",rozvedeny:"rozvedený/á",vdovec:"vdovec / vdova"})[K.stav],K.ioldp&&"IOLDP pošle",...Object.entries(I.ioldp||{}).map(([k,v])=>v&&v.pozdeji?"IOLDP ("+(k==="partner"?"partner":"klient")+") pošle později":v&&v.name?"IOLDP ("+(k==="partner"?"partner":"klient")+") v dokumentech":"")].filter(Boolean);
+  const it=[I.partner&&I.partner.zapnuto&&I.fin&&typeof I.fin.spolecne==="boolean"&&(I.fin.spolecne?"společné finance":"finance zvlášť – plán pro každého"),K.stav&&({svobodny:"svobodný/á",zenaty:"ženatý / vdaná",partner:"s partnerem",rozvedeny:"rozvedený/á",vdovec:"vdovec / vdova"})[K.stav],K.ioldp&&"IOLDP pošle",...Object.entries(I.ioldp||{}).map(([k,v])=>v&&v.pozdeji?"IOLDP ("+(k==="partner"?"partner":"klient")+") pošle později":v&&v.ok?"IOLDP ("+(k==="partner"?"partner":"klient")+") načteno do plánu":v&&v.name?"IOLDP ("+(k==="partner"?"partner":"klient")+") v dokumentech":"")].filter(Boolean);
   const PR={zam:"zaměstnanec",osvc:"OSVČ",zam_osvc:"zaměstnanec i OSVČ",student:"student",rodicovska:"mateřská / rodičovská",bez:"bez práce",duchodce:"důchodce"},UR={rekreacne:"rekreačně",registrovane:"registrovaně",profesionalne:"profesionálně"};
   const pv=ppl.filter(p=>p.povolani||p.sport||p.prace||(p.sporty||[]).length).map(p=>`<b>${esc((p.jmeno||"").split(" ")[0])}</b>: ${[p.prace&&PR[p.prace],p.povolani&&"povolání "+esc(p.povolani),(p.sporty||[]).length&&"sporty "+p.sporty.map(x=>esc(x.nazev)+(x.uroven?" ("+UR[x.uroven]+")":"")).join(", "),p.sport&&esc(p.sport)].filter(Boolean).join(" · ")}`);
   if(!it.length&&!pv.length&&!I.poznamka)return "";
@@ -6459,7 +6459,7 @@ $("#bExp").onclick=()=>{const b=new Blob([JSON.stringify(inp(),null,1)],{type:"a
 /* ---------------- vstupní dotazník (dotaznik.html) ---------------- */
 $("#bDz").onclick=()=>{
   const ov=document.createElement("div");ov.className="dzov";
-  const fr=document.createElement("iframe");fr.src="dotaznik.html?v=26#fp";fr.title="Vstupní dotazník";
+  const fr=document.createElement("iframe");fr.src="dotaznik.html?v=27#fp";fr.title="Vstupní dotazník";
   ov.append(fr);document.body.append(ov);
   const close=()=>{removeEventListener("message",on);ov.remove();renderEditor();update()};
   const on=e=>{if(e.origin!==location.origin||e.source!==fr.contentWindow||!e.data)return;const d=e.data;
