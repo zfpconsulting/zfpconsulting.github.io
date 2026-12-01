@@ -4435,6 +4435,9 @@ const _ntM=new Map();const nameToks=n=>{n=String(n||"");let t=_ntM.get(n);if(!t)
 function sameName(a,b){const A=nameToks(a),B=nameToks(b);if(!A.length||!B.length)return false;
   const [S,L]=A.length<=B.length?[A,B]:[B,A];
   return S.length===1?L.some(t=>sameSurname(S[0],t)):S.every(t=>L.some(u=>sameSurname(t,u)))}
+/* odkaz klient ↔ lead musí dávat smysl: stejné jméno, nebo aspoň společné příjmení („Novákovi“ × „Jan Novák“).
+   Jinak by klik na klienta otevřel cizího člověka (špatný leadId / clientId) a lead by klientovi „ukradl“ řádek. Prázdné jméno nic neblokuje. */
+function nameLinkOk(a,b){const ph=x=>/^\s*(nov[ýy] klient)?\s*$/i.test(String(x||""));if(ph(a)||ph(b)||sameName(a,b))return true;const A=nameToks(a),B=nameToks(b);if(!A.length||!B.length)return true;return A.some(t=>B.some(u=>sameSurname(t,u)))}
 /* ---------- propojení Klienti ↔ Pipeline: klient a jeho leady sdílejí telefon, e-mail a poznámku ----------
    lead patří ke klientovi podle c.leadId, l.clientId nebo jména (u samotného příjmení jen když je jednoznačné) */
 const LINK_F=["phone","email","note","address"];
@@ -4447,7 +4450,7 @@ function leadsOfClient(c){if(!c)return [];
   const k=c.id+"|"+(c.leadId||"")+"|"+(c.hidden?1:0)+"|"+(c.name||"");let r=_lcM.get(k);
   if(!r){r=leadsOfClientRaw(c);_lcM.set(k,r)}return r.slice()}
 function leadsOfClientRaw(c){if(!c)return [];const out=new Map();
-  leads.forEach(l=>{if(l.id===c.leadId||l.clientId===c.id)out.set(l.id,l)});
+  leads.forEach(l=>{if((l.id===c.leadId||l.clientId===c.id)&&nameLinkOk(l.name,c.name))out.set(l.id,l)});
   const others=clients.filter(x=>x.id!==c.id&&!x.hidden);
   linkNameHits(c.name,leads.filter(l=>!l.clientId||l.clientId===c.id),l=>l.name).forEach(l=>{
     if(!others.some(o=>o.leadId===l.id||l.clientId===o.id)&&linkNameHits(l.name,[c,...others],x=>x.name).length===1)out.set(l.id,l)});
@@ -4457,7 +4460,7 @@ let _colL=null,_colC=null,_colM=new Map();
 function clientOfLead(l){if(!l)return null;
   if(_colL!==leads||_colC!==clients){_colL=leads;_colC=clients;_colM=new Map()}
   const k=l.id+"|"+(l.clientId||"");if(_colM.has(k))return _colM.get(k);
-  const r=clients.find(c=>c.id===l.clientId)||clients.find(c=>c.leadId===l.id)||clients.find(c=>!c.hidden&&leadsOfClient(c).some(x=>x.id===l.id))||null;
+  const r=clients.find(c=>c.id===l.clientId&&nameLinkOk(l.name,c.name))||clients.find(c=>c.leadId===l.id&&nameLinkOk(l.name,c.name))||clients.find(c=>!c.hidden&&leadsOfClient(c).some(x=>x.id===l.id))||null;
   _colM.set(k,r);return r}
 /* uložení klienta → stejné údaje do jeho leadů */
 async function linkPushToLeads(c,patch){const p={};LINK_F.forEach(k=>{if(k in patch)p[k]=patch[k]});if(!Object.keys(p).length)return;
@@ -4485,17 +4488,17 @@ async function linkSyncAll(){
 function clientEntries(){
   const hidden=new Set(settings.hiddenClients||[]), out=[];
   clients.filter(c=>c.hidden).forEach(c=>hidden.add(c.calKey||surnameOf(c.name)));
-  clients.filter(c=>!c.hidden).forEach(c=>{const l=(c.leadId&&leads.find(x=>x.id===c.leadId))||leadsOfClient(c)[0]||null;out.push({id:"c:"+c.id,rec:c,lead:l,name:c.name||"Bez jména",key:c.calKey||surnameOf(c.name),phone:c.phone||l?.phone||"",products:c.products||[]})});
-  leads.filter(l=>SIGNED(l.stage)&&!clients.some(c=>c.leadId===l.id||l.clientId===c.id)&&!hidden.has("l:"+l.id)).forEach(l=>{const k=surnameOf(l.name);
+  clients.filter(c=>!c.hidden).forEach(c=>{const l0=c.leadId&&leads.find(x=>x.id===c.leadId),l=(l0&&nameLinkOk(l0.name,c.name)?l0:null)||leadsOfClient(c)[0]||null;out.push({id:"c:"+c.id,rec:c,lead:l,name:c.name||"Bez jména",key:c.calKey||surnameOf(c.name),phone:c.phone||l?.phone||"",products:c.products||[]})});
+  leads.filter(l=>SIGNED(l.stage)&&!clients.some(c=>(c.leadId===l.id||l.clientId===c.id)&&nameLinkOk(l.name,c.name))&&!hidden.has("l:"+l.id)).forEach(l=>{const k=surnameOf(l.name);
     const ex=out.find(x=>x.rec&&sameName(x.name,l.name));if(ex){if(!ex.lead)ex.lead=l;if(!ex.products.length)ex.products=leadProducts(l);return}   /* už je zapsaný ručně pod jiným pořadím jména */
     out.push({id:"l:"+l.id,lead:l,name:l.name,key:k,phone:l.phone||"",products:leadProducts(l),virtual:true})});
   calPeople().forEach(p=>{if(hidden.has(p.key))return;const e=out.find(x=>sameSurname(x.key,p.key)&&(!x.cal))||out.find(x=>!x.cal&&!x.calOnly&&sameName(x.name,p.name));if(e){e.cal=p;return}
     if(DEMO&&!CLEAN)return; /* prezentace: lidé jen z tvého skutečného kalendáře se do klientely fiktivního poradce nepřidávají */
-    const ids=new Set(p.meets.map(m=>m.id)), ld=leads.find(l=>!SIGNED(l.stage)&&(l.meetings||[]).some(m=>ids.has(m.id)));
+    const ids=new Set(p.meets.map(m=>m.id)), ld=leads.find(l=>!SIGNED(l.stage)&&nameLinkOk(l.name,p.name)&&(l.meetings||[]).some(m=>ids.has(m.id)));
     out.push({id:"k:"+p.key,cal:p,lead:ld||null,prospect:ld?ST(ld.stage).t:null,name:p.name,key:p.key,phone:ld?.phone||"",products:[],virtual:true,calOnly:!ld})});
   /* všichni z pipeline (kromě Lost) jsou i v klientech: nepodepsaní jako „v pipeline · fáze“ (příznak prospect = název fáze; calOnly mají jen lidé čistě z kalendáře) */
   leads.filter(l=>l&&l.name&&!l._del&&!l.shared&&!l.example&&!SIGNED(l.stage)&&l.stage!=="lost"&&!hidden.has(surnameOf(l.name))&&!hidden.has("l:"+l.id)
-    &&!clients.some(c=>c.leadId===l.id||l.clientId===c.id)&&!out.some(x=>(x.lead&&x.lead.id===l.id)||sameName(x.name,l.name))).forEach(l=>{
+    &&!clients.some(c=>(c.leadId===l.id||l.clientId===c.id)&&nameLinkOk(l.name,c.name))&&!out.some(x=>(x.lead&&x.lead.id===l.id)||sameName(x.name,l.name))).forEach(l=>{
     out.push({id:"l:"+l.id,lead:l,prospect:ST(l.stage).t,name:l.name,key:surnameOf(l.name),phone:l.phone||"",products:[],virtual:true})});
   const now=new Date().toISOString(), today=todayStr();
   out.forEach(e=>{
@@ -4743,7 +4746,7 @@ function dmyParse(t){const s=String(t||"").trim();const r=/^(\d{1,2})\s*[.\/\-\s
 function dmyMask(t){const d=String(t).replace(/\D/g,"").slice(0,8);let o=d.slice(0,2);if(d.length>=2)o+=".";if(d.length>2)o+=d.slice(2,4);if(d.length>=4)o+=".";if(d.length>4)o+=d.slice(4,8);return o}
 function dmyLive(t){t=String(t).replace(/\.{2,}/g,".");if(/[^\d.]/.test(t)||/(^|\.)\d\./.test(t))return t;const m=dmyMask(t.replace(/\D/g,""));return m.length>=t.length?m:t}
 /* záložka Klienti: klik otevře stejný náhled jako karta v pipeline (openEdit leadu); klient bez leadu (jen z kalendáře / ručně zapsaný) má původní detail klienta */
-function openClientCard(e){const l=e.lead||(e.rec?leadsOfClient(e.rec)[0]:null);if(l)openEdit(l);else openClient(e)}
+function openClientCard(e){const l0=e.lead&&nameLinkOk(e.lead.name,e.name)?e.lead:null,l=l0||(e.rec?leadsOfClient(e.rec)[0]:null);if(l)openEdit(l);else openClient(e)}
 function openClient(e0){
   const e=clientEntries().find(x=>x.id===e0.id||(e0.rec&&x.rec?.id===e0.rec.id))||e0;
   let rec=e.rec;
