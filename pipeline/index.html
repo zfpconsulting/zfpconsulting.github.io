@@ -2186,7 +2186,26 @@ function stornoCalc(it,signedAt){
   const base=itemCalc(it).pts*(it.share??100)/100;
   return {frac,m,why,pts:r1(base*frac)};
 }
-function allStornos(){const out=[];leads.forEach(l=>{if(!SIGNED(l.stage))return;(l.items||[]).forEach(it=>{if(it.signed===false)return;const s=stornoCalc(normItem(it),l.signedAt);if(s&&s.pts>0)out.push({d:it.zan,pts:s.pts,name:l.name,l})})});return out}
+/* ŽP, která nahrazuje naši dřívější ŽP ve stornolhůtě: storno staré smlouvy (60/60 jako výše) se odečte od provize z nové.
+   Stará smlouva buď z pipeline (it.nahrRef = {lid, idx}), nebo ručně (pojišťovna, pojistné, doba, datum sjednání). Zánik staré = it.nahrZan, jinak den podpisu nové (u nepodepsané dnes). */
+function nahrZanOf(it,stage,signedAt){return it.nahrZan||(SIGNED(stage)&&signedAt?String(signedAt).slice(0,10):todayStr())}
+function nahrCalc(it,stage,signedAt){
+  if(!it||it.p!=="ŽP"||!it.nahr)return null;
+  const zan=nahrZanOf(it,stage,signedAt),r=it.nahrRef,l=r&&leads.find(x=>x.id===r.lid),o=l&&(l.items||[])[r.idx];
+  let old;
+  if(o&&o.p==="ŽP"){const n=normItem(o);old={...n,storno:true,zal:(n.zal||l.signedAt||"").slice(0,10),zan}}
+  else{if(!(+it.nahrAmt>0)||!it.nahrZal)return null;old={p:"ŽP",var:it.nahrVar||PROD["ŽP"].def,amt:+it.nahrAmt,yrs:+it.nahrYrs||10,g:it.nahrG||"M",storno:true,zal:it.nahrZal,zan,share:100}}
+  if(!old.zal||old.zan<old.zal)return null;
+  const x=stornoCalc(old,old.zal);return x?{...x,zan,ref:!!(o&&o.p==="ŽP")}:null;
+}
+/* staré ŽP stejného klienta z pipeline (podepsané, bez storna, mimo právě otevřený obchod) */
+function nahrCands(){const nm=$("f_name").value,out=[];if(!nm.trim())return out;
+  leads.forEach(l=>{if(!SIGNED(l.stage)||(editing&&l.id===editing.id)||!sameName(l.name,nm))return;
+    (l.items||[]).forEach((o,idx)=>{if(o.p!=="ŽP"||o.signed===false||o.storno)return;const V=varOf(normItem(o));
+      out.push({key:l.id+":"+idx,ref:{lid:l.id,idx},t:(V?.t||"ŽP").split(" / ")[0]+" · "+fmt0(+o.amt||0)+" Kč/měs · sjednáno "+fmtDate((o.zal||l.signedAt||"").slice(0,10))})})});return out}
+/* staré ŽP, jejichž storno už je odečtené v podepsané nové smlouvě – v Obratu a v úkolech „ochranná lhůta“ se znovu nepočítají */
+function nahrSet(){const R=new Set();leads.forEach(l=>{if(!SIGNED(l.stage))return;(l.items||[]).forEach(it=>{if(it.nahr&&it.nahrRef&&it.signed!==false)R.add(it.nahrRef.lid+":"+it.nahrRef.idx)})});return R}
+function allStornos(){const out=[],NR=nahrSet();leads.forEach(l=>{if(!SIGNED(l.stage))return;(l.items||[]).forEach((it,idx)=>{if(it.signed===false||NR.has(l.id+":"+idx))return;const s=stornoCalc(normItem(it),l.signedAt);if(s&&s.pts>0)out.push({d:it.zan,pts:s.pts,name:l.name,l})})});return out}
 function quarterPoints(qk){
   const signed=leads.filter(l=>SIGNED(l.stage)&&l.signedAt&&qOf(l.signedAt)===qk).reduce((s,l)=>s+(+l.points||0),0);
   const manual=+(settings.manual?.[qk])||0;
@@ -4926,7 +4945,7 @@ function todayData(){
   const calls=[...dueCalls,...coldCalls];
   const ann=[],fix=[];E.forEach(e=>(e.products||[]).forEach(p=>{const a=annivOf(p,t);if(a)ann.push({e,p,...a});const fe=fixEnd(p);if(fe&&p.status!=="ended"){const d=dDiff(fe,t);if(d>=-30&&d<=120)fix.push({e,p,date:fe,d})}}));
   ann.sort((a,b)=>a.d-b.d);fix.sort((a,b)=>a.d-b.d);
-  const zp=[];leads.filter(l=>SIGNED(l.stage)&&l.signedAt).forEach(l=>(l.items||[]).forEach(raw=>{const it=normItem(raw);if(it.p!=="ŽP"||it.signed===false||it.storno)return;const from=(it.zal||l.signedAt).slice(0,10),m=monthsBetween(from,t);if(m<3&&from<=t)zp.push({l,it,m,from})}));
+  const zp=[],NR=nahrSet();leads.filter(l=>SIGNED(l.stage)&&l.signedAt).forEach(l=>(l.items||[]).forEach((raw,idx)=>{const it=normItem(raw);if(it.p!=="ŽP"||it.signed===false||it.storno||NR.has(l.id+":"+idx))return;const from=(it.zal||l.signedAt).slice(0,10),m=monthsBetween(from,t);if(m<3&&from<=t)zp.push({l,it,m,from})}));
   const zfin=[];leads.forEach(l=>(l.items||[]).forEach(raw=>{const it=normItem(raw);if(it.p!=="Investice"||varOf(it)?.v!=="ZFPF"||!it.splatnost||it.signed===false)return;const d=dDiff(it.splatnost,t);if(d<=60)zfin.push({l,it,d})}));
   zfin.sort((a,b)=>a.d-b.d);
   const rec=recruits.filter(r=>r.stage!=="pryc"&&r.nextDate&&r.nextDate<=t).sort((a,b)=>a.nextDate.localeCompare(b.nextDate));
@@ -7098,6 +7117,27 @@ function renderItems(){
       const vzl=el("span",{class:"vzl",style:"color:var(--ink-2);font-size:14px;flex:1;text-align:right"},"");
       vz.addEventListener("change",()=>{it.vziz=vz.checked;updCalc()});
       rows.push(el("div",{class:"frow"},el("label",{for:id+"_vziz"},"VZIZ body"),vzl,vz));
+      /* nahrazuje naši ŽP ve stornolhůtě → storno staré se odečte od provize z této smlouvy */
+      const nh=el("input",{type:"checkbox",role:"switch",id:id+"_nahr",class:"switch"});nh.checked=!!it.nahr;
+      nh.addEventListener("change",()=>{it.nahr=nh.checked;if(it.nahr&&!it.nahrRef&&!it.nahrAmt){const c=nahrCands();if(c.length===1)it.nahrRef=c[0].ref}renderItems()});
+      rows.push(el("div",{class:"frow"},el("label",{for:id+"_nahr"},"Nahrazuje naši ŽP ve stornolhůtě"),el("span",{style:"flex:1"}),nh));
+      if(it.nahr){
+        const C=nahrCands(),rk=it.nahrRef?it.nahrRef.lid+":"+it.nahrRef.idx:"",hasRef=C.some(c=>c.key===rk);
+        if(C.length)rows.push(selRow("Stará smlouva",id+"_nref",[["","zadat ručně"]].concat(C.map(c=>[c.key,c.t])),hasRef?rk:"",v=>{const c=C.find(x=>x.key===v);it.nahrRef=c?c.ref:null;renderItems()}));
+        if(!hasRef){
+          const ZV=PROD["ŽP"].vars,oV=ZV.find(x=>x.v===it.nahrVar)||ZV.find(x=>x.v===PROD["ŽP"].def)||ZV[0];
+          rows.push(selRow("Stará – pojišťovna a produkt",id+"_nvar",ZV.map(x=>[x.v,x.t]),oV.v,v=>{it.nahrVar=v;renderItems()}));
+          const na=el("input",{type:"number",min:"0",step:"1",inputmode:"numeric",id:id+"_namt",placeholder:"Kč/měs"});na.value=it.nahrAmt??"";
+          na.addEventListener("input",()=>{it.nahrAmt=na.value;updCalc()});
+          rows.push(el("div",{class:"frow"},el("label",{for:id+"_namt"},"Stará – rizikové pojistné"),na));
+          if(!oV.flat){const zb=zpYearBands(oV,it.nahrG||"M");if(zb)rows.push(selRow("Stará – pojistná doba",id+"_nyrs",zb.map(([a,l])=>[a,l]),zpYearBandFor(zb,it.nahrYrs??10),v=>{it.nahrYrs=+v;updCalc()}))}
+          if(oV.gender)rows.push(selRow("Stará – pojištěný",id+"_ng",[["M","muž"],["F","žena"]],it.nahrG||"M",v=>{it.nahrG=v;updCalc()}));
+          const nz=el("input",{type:"date",id:id+"_nzal"});nz.value=it.nahrZal||"";nz.addEventListener("change",()=>{it.nahrZal=nz.value;updCalc()});
+          rows.push(el("div",{class:"frow"},el("label",{for:id+"_nzal"},"Stará – sjednána"),nz));
+        }
+        const nn=el("input",{type:"date",id:id+"_nzan"});nn.value=it.nahrZan||"";nn.addEventListener("change",()=>{it.nahrZan=nn.value;updCalc()});
+        rows.push(el("div",{class:"frow"},el("label",{for:id+"_nzan"},"Stará zanikne ke dni"),nn),el("div",{class:"itemres miss",id:id+"_nsto"}));
+      }
     }
     if(it.p==="DPS"){
       /* převod prostředků z jiné penzijní společnosti – část PS za něj platí body navíc (sazby v provizní příloze) */
@@ -7150,20 +7190,22 @@ function syncReal(it){const pr=+it.price||0;if(!pr){it.amt="";return}
   it.amt=Math.max(amt,MIN_A)}
 function fmtPct(v){return (+v).toFixed(1).replace(".",",")+" %"}
 function counts(it,stage){return !SIGNED(stage)||it.signed!==false}
-function calcTotal(){const st=$("f_stage").value;let base=0,total=0,dropped=0;formItems.forEach(it=>{const p=itemCalc(it).pts;if(!counts(it,st)){dropped+=p*(it.share??100)/100;return}base+=p;total+=p*(it.share??100)/100});return {base,total,dropped,split:total<base-1e-9}}
-function leadPointsFromItems(items,stage){return r1(items.reduce((s,it)=>s+(counts(it,stage)?(+it.pts||0)*(it.share??100)/100:0),0))}
+function calcTotal(){const st=$("f_stage").value,sd=$("f_signed").value;let base=0,tot=0,dropped=0,sto=0;formItems.forEach(it=>{const p=itemCalc(it).pts;if(!counts(it,st)){dropped+=p*(it.share??100)/100;return}base+=p;tot+=p*(it.share??100)/100;const n=nahrCalc(it,st,sd);if(n)sto+=n.pts});return {base,total:tot-sto,dropped,sto,split:tot<base-1e-9}}
+function leadPointsFromItems(items,stage){return r1(items.reduce((s,it)=>s+(counts(it,stage)?(+it.pts||0)*(it.share??100)/100-(it.nahr?(+it.nahrPts||0):0):0),0))}
 function updCalc(){
   formItems.forEach(it=>{const r=$("it"+it._k+"_res");if(!r)return;const c=itemCalc(it);
     if(it.p==="ŽP"){const v=$("it"+it._k+"_vziz");const lab=v?.parentElement.querySelector(".vzl");if(lab)lab.textContent=(it.vziz===false?"přepsal nadřízený":"+"+2*Math.floor((+it.amt||0)/100)+" b")}
     const sh=it.share??100, off=!counts(it,$("f_stage").value);
     r.className="itemres"+(off?" miss":"");
     r.replaceChildren(el("span",{},off?"Nepodepsáno, nepočítá se":c.det||"Zadej částku"),el("b",{},off?"0 b":fmt1(c.pts*sh/100)+" b"+(sh<100&&c.pts?" z "+fmt1(c.pts):"")));
+    const ns=$("it"+it._k+"_nsto");if(ns){const n=off?null:nahrCalc(it,$("f_stage").value,$("f_signed").value);
+      ns.replaceChildren(el("span",{},off?"Nepodepsáno, storno staré se neodečítá":n?"Storno staré: "+n.why+(it.nahrZan?"":" (zánik = "+(SIGNED($("f_stage").value)&&$("f_signed").value?"den podpisu":"dnes")+")"):"Doplň pojistné a datum sjednání staré smlouvy"),el("b",{},n?"−"+fmt1(n.pts)+" b ≈ −"+kc(n.pts*quarterRow(qOf(n.zan)).rate):""))}
     const so=$("it"+it._k+"_sto");if(so){const x=stornoCalc(it,$("f_signed").value);so.replaceChildren(el("span",{},x?x.why:"Doplň datum zániku"),el("b",{},x?"−"+fmt1(x.pts)+" b ≈ −"+kc(x.pts*quarterRow(qOf(it.zan||todayStr())).rate):""))}});
   const c=calcTotal(), man=$("f_points").value, rate=quarterRow(CURQ()).rate, final=man!==""?+man:c.total;
   $("calcSum").replaceChildren(
     el("div",{class:"k"},man!==""?"Body (ručně)":c.split?"Tvoje body po dělení":SIGNED($("f_stage").value)?"Podepsané body":"Body celkem"),
     el("div",{class:"v"},fmt1(final)+" b"),
-    el("div",{class:"h"},c.split&&man===""?"z "+fmt1(c.base)+" b · ":"","provize ",el("b",{},kc(final*rate)),` při ${rate} Kč za bod`,c.dropped>0&&man===""?" · nepodepsáno "+fmt1(c.dropped)+" b":""));
+    el("div",{class:"h"},c.split&&man===""?"z "+fmt1(c.base)+" b · ":"","provize ",el("b",{},kc(final*rate)),` při ${rate} Kč za bod`,c.dropped>0&&man===""?" · nepodepsáno "+fmt1(c.dropped)+" b":"",c.sto>0&&man===""?" · po odečtení storna staré ŽP −"+fmt1(c.sto)+" b":""));
 }
 $("f_points").addEventListener("input",updCalc);
 
@@ -7269,7 +7311,7 @@ $("form").addEventListener("submit",async e=>{
   if(editing&&editing.shared){await Deals.saveShared();return}
   if($("f_stage").value==="lost"&&editing&&SIGNED(editing.stage)){toast("Podepsaný obchod nejde do Lost – zmizely by body a provize z historie");return}
   const man=$("f_points").value, stage=$("f_stage").value, now=new Date().toISOString(), before=progressSnap($("f_signed").value||todayStr()), from=editing?.stage||null;
-  const items=formItems.filter(it=>+it.amt>0||["auv","plat"].includes(it.p==="Investice"&&varOf(it)?.cust)).map(it=>{const o={p:it.p,amt:+it.amt||0};["fee","yrs","var","age","vziz","g","price","pct","plusDph","mode","storno","zal","zan","gt","gw","qty","pre","tarif","kurz","koef","splatnost","feeMode","feePct","feeAmt","mf","sf","feeX","splitTo","splitToName","splitMail","prevod"].forEach(k=>{if(it[k]!=null&&it[k]!=="")o[k]=it[k]});if(!o.storno||!SIGNED(stage)){delete o.storno;delete o.zal;delete o.zan}o.pts=r1(itemCalc(it).pts);o.share=it.share??100;if(o.share>=100){delete o.splitTo;delete o.splitToName;delete o.splitMail}if(SIGNED(stage))o.signed=it.signed!==false;return o});
+  const items=formItems.filter(it=>+it.amt>0||["auv","plat"].includes(it.p==="Investice"&&varOf(it)?.cust)).map(it=>{const o={p:it.p,amt:+it.amt||0};["fee","yrs","var","age","vziz","g","price","pct","plusDph","mode","storno","zal","zan","gt","gw","qty","pre","tarif","kurz","koef","splatnost","feeMode","feePct","feeAmt","mf","sf","feeX","splitTo","splitToName","splitMail","prevod","nahr","nahrRef","nahrVar","nahrAmt","nahrYrs","nahrG","nahrZal","nahrZan"].forEach(k=>{if(it[k]!=null&&it[k]!=="")o[k]=it[k]});if(!o.storno||!SIGNED(stage)){delete o.storno;delete o.zal;delete o.zan}if(o.p!=="ŽP"||!o.nahr){["nahr","nahrRef","nahrVar","nahrAmt","nahrYrs","nahrG","nahrZal","nahrZan"].forEach(k=>delete o[k])}else{const n=nahrCalc(it,stage,$("f_signed").value);o.nahrPts=n?r1(n.pts):0;if(o.nahrRef)["nahrVar","nahrAmt","nahrYrs","nahrG","nahrZal"].forEach(k=>delete o[k])}o.pts=r1(itemCalc(it).pts);o.share=it.share??100;if(o.share>=100){delete o.splitTo;delete o.splitToName;delete o.splitMail}if(SIGNED(stage))o.signed=it.signed!==false;return o});
   const c=calcTotal();
   const data={
     name:$("f_name").value.trim(),phone:$("f_phone").value.trim(),email:$("f_email").value.trim(),address:$("f_address").value.trim(),
