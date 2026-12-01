@@ -5366,6 +5366,7 @@ function buildFrames(I,R){
       <div style="position:absolute;left:1352px;top:618px;width:140px;height:84px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center"><img src="${pojInfo(N).logo()}" alt="${pojInfo(N).alt}" style="width:118px;height:auto"></div>
       <div style="position:absolute;left:80px;top:775px;font-size:20px;font-weight:900">Proč pojištění?</div>
       ${["Výpadek příjmu neohrozí plán","Rezerva zůstane nedotčená",p.osvc?"OSVČ nemá nemocenskou":k.smrt.treba?"Závazky jsou kryté":"Platíte jen za to, co potřebujete","Invalida neznamená chudobu","Vážná nemoc bez finančního stresu"].map((t,i)=>`<div style="position:absolute;left:${80+i*292}px;top:815px;display:flex;gap:8px;align-items:center;font-size:15px">${ICON.check}${t}</div>`).join("")}`};
+    const zpStart=F.length;
     F.push({g:"zp"+pi,h:zpSlide(R.nn,false),lbl:"ŽP "+jm});
     /* hned za ním stejná modelace s Programem Fit Sport (jen 1. pojištěný; když ho klient už nemá zvolený) */
     if(R.nn&&pi===R.nn.hlavni&&R.nnFit&&R.nn.celkem>0)F.push({g:"zp"+pi,h:zpSlide(R.nnFit,true),lbl:"ŽP "+jm+(R.nn.pojistovna==="koop"?" – zdravý styl":" – FitSport")});
@@ -5375,12 +5376,12 @@ function buildFrames(I,R){
     if(R.varAlt&&R.varAlt.nnFit&&R.varAlt.kat[pi]&&pi===R.varAlt.nn.hlavni&&R.varAlt.nn.celkem>0)F.push({g:"zp"+pi,h:zpSlide(R.varAlt.nnFit,true,R.varAlt),lbl:"ŽP "+jm+(R.varAlt.typ==="prijem"?" – celkový příjem":" – výdaje s plánem")+(R.nn.pojistovna==="koop"?" – zdravý styl":" – FitSport")});
     /* SOCKO vs. životní pojištění: co za sociální pojistné vyplatí stát a co dorovná pojištění (3 snímky: karty → dávky státu → + pojištění) */
     /* SOCKO slidy pro obě dorovnání (výdaje s plánem × celkový příjem): k = katastrofy dané varianty, PO = pojistné po osobách dané varianty */
-    const socFrames=(k,PO,suf,lblSuf)=>{const earned=p.zam+p.podnik,base=earned>0?earned:k.normal,osvc=!(p.zam>0)&&p.podnik>0,multi=R.katastrofy.length>1,pj=earned>0&&!osvc?"platu":"příjmu";
+    const socFrames=(k,PO,suf,lblSuf,cur)=>{const CUR=cur?k.stav:null,earned=p.zam+p.podnik,base=earned>0?earned:k.normal,osvc=!(p.zam>0)&&p.podnik>0,multi=R.katastrofy.length>1,pj=earned>0&&!osvc?"platu":"příjmu";
      /* zaměstnanec 7,1 % z hrubé (MPSV 2026); OSVČ jen odhad: 29,2 % z poloviny zisku, zisk ≈ čistý příjem / 0,7 */
      /* sociální pojištění celkem: zaměstnanec 7,1 % + zaměstnavatel 24,8 % z hrubé mzdy (obojí se platí z jeho práce) */
      const socZ=Math.round(k.hruba*0.071/10)*10,socF=Math.round(k.hruba*0.248/10)*10,soc=osvc?Math.round(p.podnik*0.2086/100)*100:socZ+socF;
      /* pojistné jen této osoby (její připojištění), ne celé rodiny */
-     const mojePoj=PO&&PO.dosp[pi]!=null?PO.dosp[pi]:R.katastrofy.length===1?(PO?PO.celkem-PO.detiCelkem:R.pojNove):0;
+     const stavMes=((R.poj||[]).find(x=>x.k==="zivotni")||{}).stav||0,mojePoj=cur?stavMes:PO&&PO.dosp[pi]!=null?PO.dosp[pi]:R.katastrofy.length===1?(PO?PO.celkem-PO.detiCelkem:R.pojNove):0;
      if(soc>0&&base>0){
       const SC="#8a8a8a",pc=v=>Math.round(v/base*100);
       const dav=k.smrt.zavisli?k.smrt.davky:0;
@@ -5397,28 +5398,46 @@ function buildFrames(I,R){
         tot:r=>r.lanes?`dohromady ${kc(r.lanes[0].st+r.lanes[0].ins)} · od ${r.lanes[1].t.slice(0,4)} ${r.lanes[1].st>0?"stát "+kc(r.lanes[1].st)+" + ":""}pojistka ${kc(r.lanes[1].ins)}`:`dohromady ${kc(r.st+r.ins)}${k.smrt.pcKonst?" · navíc "+mil(k.smrt.pcKonst)+" jednorázově":""}`,noIns:k.smrt.treba?`pojistka jednorázově ${kc(k.smrt.pc)}`:"pojistka není potřeba",
         special:k.smrt.zavisli?"":(k.smrt.treba?`Na příjmu nikdo nezávisí → stát nevyplatí nic, pojistka jen splatí úvěry (${kc(k.smrt.pc)})`:"Na příjmu nikdo nezávisí a nejsou úvěry → není koho zajistit")},
        {nm:"Dlouhodobá nemoc",col:C.pn,st:k.scen.pn.nemocenska,ins:insPN,stN:p.zam>0?"nemocenská od 61. dne":"OSVČ bez nemocenského",sub:k.pn.treba?`pojistka ${fmt(k.pn.denniDop)} Kč/den`:`rezerva ${kc(k.pn.uspory)} pokryje rok nemoci`,tot:r=>`dohromady ${kc(r.st+r.ins)}`,noIns:"dorovná rezerva – pojistka není nutná"}];
+      /* STÁVAJÍCÍ KRYTÍ (z dotazníku): pojistné částky ze smluv → měsíční ekvivalent, porovnání s dnešními výdaji; co nepokryje stát ani pojištění, zůstává „chybí“ */
+      let curSum=null,curIn=null;
+      if(CUR){const vd=k.vyd,rr=R.S.renta_r,fI=FPE.pvAnn(1,Math.max(1/12,k.roky),rr),fS=FPE.pvAnn(1,Math.max(1/12,k.smrt.roky||k.roky),rr),r100=v=>Math.round(v/100)*100,mm=v=>v>0?mil(v):"–";
+       invL.forEach(l=>{const j=["I.","II.","III."].indexOf(l.t.slice(0,l.t.indexOf(" "))),v=k.invAll[j],need=Math.max(0,vd-v.prijem),eq=fI>0?(CUR["inv"+(j+1)]||0)/fI:0;l.need=r100(need);l.ins=r100(Math.min(eq,need));l.gap=Math.max(0,l.need-l.ins)});
+       Object.assign(ROW[0],{ins:invL[0].ins,gap:invL[0].gap,need:invL[0].need,sub:`na ${Math.ceil(k.roky-0.05)} let · stávající pojistná částka III. ${mm(CUR.inv3)} · II. ${mm(CUR.inv2)} · I. ${mm(CUR.inv1)}`});
+       {const R1=ROW[1],eq=fS>0?(CUR.smrt||0)/fS:0;
+        if(R1.special){if(k.smrt.treba)R1.special=`Na příjmu nikdo nezávisí → stát nevyplatí nic. ${CUR.smrt>0?"Stávající pojištění ("+kc(CUR.smrt)+") "+(CUR.smrt>=k.smrt.pc?"úvěry splatí.":"splatí jen část úvěrů, potřeba je "+kc(k.smrt.pc)+"."):"Stávající pojištění úvěry nekryje, potřeba je "+kc(k.smrt.pc)+"."}`}
+        else if(R1.lanes){R1.lanes.forEach(l=>{const need=l.ins;l.need=need;l.ins=r100(Math.min(eq,need));l.gap=Math.max(0,need-l.ins)});Object.assign(R1,{ins:R1.lanes[0].ins,gap:R1.lanes[0].gap,need:R1.lanes[0].need})}
+        else{const need=R1.ins;Object.assign(R1,{need,ins:r100(Math.min(eq,need)),gap:Math.max(0,need-r100(Math.min(eq,need)))})}
+        R1.sub=`stávající pojistná částka ${mm(CUR.smrt)}${k.smrt.zavisli&&k.smrt.treba?" · potřeba "+mil(k.smrt.pc):""}`}
+       {const R2=ROW[2],pas=k.scen.pn.pasivni||0,need=Math.max(0,vd-pas-R2.st),eq=(CUR.pn||0)*365/12,g0=Math.max(0,need-r100(Math.min(eq,need))),rz=k.pn.uspory>0?Math.min(g0,k.pn.uspory/12):0;
+        Object.assign(R2,{need:r100(need),ins:r100(Math.min(eq,need)),res:r100(rz),gap:Math.max(0,r100(g0)-r100(rz)),sub:(CUR.pn>0?`stávající pojistka ${fmt(CUR.pn)} Kč/den`:"stávající pojistka nic nekryje")+(k.pn.uspory>0?` · rezerva ${kc(k.pn.uspory)}`:"")})}
+       curIn=r=>{const P=[];if(r.ins>0)P.push(`<b class="o">+ stávající pojištění ${kc(r.ins)}</b>`);if(r.res>0)P.push(`<b style="color:#e8e8e8">+ rezerva ${kc(r.res)}</b>`);
+        const ln=r.lanes&&!r.special?r.lanes:null,gp=ln?ln.map(l=>`${l.t.replace(" st.","")} ${l.gap>0?`<b class="red">−${fmt(l.gap)}</b>`:`<b class="grn">✓</b>`}`).join(" · "):(r.gap>0?`<b class="red">chybí ${kc(r.gap)}</b>`:`<b class="grn">výdaje kryté</b>`);
+        return (P.length?P.join(" "):`<span class="mut">stávající pojištění nekryje nic</span>`)+` <span class="mut">→</span> ${ln?'<span class="mut">chybí do výdajů:</span> ':""}${gp}`};
+       curSum=fr=>[`<span class="mut">Co když příjem vypadne? Kolik vyplatí stát a jak to kryje to, co už máte.</span>`,`<b class="o">Stát vyplatí jen část ${pj}</b> <span class="mut">– výdaje ale zůstávají ${kc(k.vyd)} měsíčně.</span>`,
+        `<b class="o">Z toho, co stát nedoplatí, kryje vaše pojištění:</b> <span class="mut">${ROW.filter(r=>!r.special).map(r=>{const LL=r.lanes||null,n=LL?LL.reduce((a,l)=>a+(l.need||0),0):r.need||0,ii=LL?LL.reduce((a,l)=>a+(l.ins||0),0):r.ins+(r.res||0),nm={Invalidita:"invalidita (III. st.)",Úmrtí:"úmrtí","Dlouhodobá nemoc":"dlouhá nemoc"}[r.nm]||r.nm;return n>0?`${nm} ${Math.round(Math.min(100,ii/n*100))} %`:`${nm}: stačí stát`}).join(" · ")}</span>`][fr]}
       /* rezerva v dlouhé nemoci: co zbývá po státu a pojistce do výdajů (cíle pojištění), dorovnává rezerva – další barva, aby bylo vidět, že to dokryje */
-      {const pnR=ROW[2],gapPN=Math.max(0,k.cil-(k.scen.pn.pasivni||0)-pnR.st-pnR.ins);pnR.res=k.pn.uspory>0?Math.round(gapPN/100)*100:0}
+      if(!CUR){const pnR=ROW[2],gapPN=Math.max(0,k.cil-(k.scen.pn.pasivni||0)-pnR.st-pnR.ins);pnR.res=k.pn.uspory>0?Math.round(gapPN/100)*100:0}
       const resPN=ROW[2].res||0;
-      const X0=420,W=1060,sc=Math.max(base,...ROW.map(r=>r.st+r.ins+(r.res||0)),...ROW.flatMap(r=>(r.lanes||[]).map(l=>l.st+(l.w||0)+l.ins)))*1.03||1,X=v=>X0+W*v/sc;
+      const X0=420,W=1060,sc=Math.max(base,CUR?k.vyd:0,...ROW.map(r=>r.st+r.ins+(r.res||0)),...ROW.flatMap(r=>(r.lanes||[]).map(l=>l.st+(l.w||0)+l.ins)))*1.03||1,X=v=>X0+W*v/sc;
       /* výška řádku podle počtu pruhů (invalidita 3, úmrtí 2, nemoc 1) */
       const LY=ROW.map(r=>{const n=r.lanes&&!r.special?r.lanes.length:1,lh=n===1?52:n===2?27:24,bh=n*lh+(n-1)*3;return {n,lh,bh,h:bh+62}});
       const Y0=i=>360+LY.slice(0,i).reduce((a,x)=>a+x.h+12,0);
       const dopI=ROW[0].ins,pS=pc(k.inv.duch),pT=pc(k.inv.duch+dopI),ratio=k.inv.duch>0&&dopI>0?dopI/k.inv.duch:0;
       [0,1,2].forEach(fr=>{
-       const sumTxt=[`<span class="mut">Co když příjem vypadne? Kolik vyplatí stát a kolik zbývá dorovnat.</span>`,
+       const sumTxt=CUR?curSum(fr):[`<span class="mut">Co když příjem vypadne? Kolik vyplatí stát a kolik zbývá dorovnat.</span>`,
         `<b class="o">Stát vyplatí jen část ${pj==="platu"?"platu":"příjmu"}</b> <span class="mut">– výdaje ale zůstávají ${kc(k.vyd)} měsíčně.</span>`,
         dopI>0?`<b class="o">Pojistka za ${kcm(mojePoj)} přidá při invaliditě ${kc(dopI)} měsíčně</b> <span class="mut">${ratio>1.05?`– ${ratio.toFixed(1).replace(".",",")}× víc než stát (ten vyplatí ${kc(k.inv.duch)} za vašich ${kcm(soc)}).`:""}</span>`
          :`<b class="o">Při invaliditě stačí stát (${pS} % ${pj}).</b> <span class="mut">Pojistka za ${kcm(mojePoj)} kryje hlavně úmrtí a dlouhodobou nemoc.</span>`+(resPN>0?` <span class="mut">V dlouhé nemoci zbytek do výdajů dorovná rezerva ${kc(k.pn.uspory)}.</span>`:"")][fr];
        const rows=ROW.map((r,i)=>{const y=Y0(i),L=LY[i],ty=y+16,lab=ty+L.bh+8,lanes=r.special?null:r.lanes;
         const stL=r.special?`<span class="mut">${r.special}</span>`:`<b>Stát ${kc(r.st)}</b> <span class="mut">· ${pc(r.st)} % ${pj} · ${r.stN}</span>`;
-        const inL=r.special?"":fr>=2&&r.res>0?`${r.ins>0?`<b class="o">+ pojištění ${kc(r.ins)}</b> <span class="mut">·</span> `:""}<b style="color:#e8e8e8">+ rezerva ${kc(r.res)}</b> <span class="mut">→ dohromady ${kc(r.st+r.ins+r.res)} · výdaje kryté</span>`:r.ins>0?`<b class="o">+ pojištění ${kc(r.ins)}</b> <span class="mut">→ ${r.tot(r)}</span>`:`<span class="mut">${r.noIns}</span>`;
-        const LN=lanes||[{st:r.special?0:r.st,w:0,ins:r.special?0:r.ins,res:r.special?0:(r.res||0),t:""}],fs=L.n===1?24:L.n===2?15:14;
+        const inL=r.special?"":CUR?curIn(r):fr>=2&&r.res>0?`${r.ins>0?`<b class="o">+ pojištění ${kc(r.ins)}</b> <span class="mut">·</span> `:""}<b style="color:#e8e8e8">+ rezerva ${kc(r.res)}</b> <span class="mut">→ dohromady ${kc(r.st+r.ins+r.res)} · výdaje kryté</span>`:r.ins>0?`<b class="o">+ pojištění ${kc(r.ins)}</b> <span class="mut">→ ${r.tot(r)}</span>`:`<span class="mut">${r.noIns}</span>`;
+        const LN=lanes||[{st:r.special?0:r.st,w:0,ins:r.special?0:r.ins,res:r.special?0:(r.res||0),gap:r.special?0:(r.gap||0),t:""}],fs=L.n===1?24:L.n===2?15:14;
         const bars=LN.map((l,li)=>{const ly=ty+li*(L.lh+3),kk=i+""+li,w0=l.w||0;
           const sw=fr>=1&&l.st>0?Math.max(0,X(l.st)-X0-2):0,ww=fr>=1&&w0>0?Math.max(0,X(l.st+w0)-X(l.st)-2):0,iw=fr>=2&&l.ins>0?Math.max(0,X(l.st+w0+l.ins)-X(l.st+w0)):0,rw=fr>=2&&l.res>0?Math.max(0,X(l.st+w0+l.ins+l.res)-X(l.st+w0+l.ins)):0,rad=L.n===1?6:5;
           return `<div class="k" data-k="sb${kk}" style="position:absolute;left:${X0}px;top:${ly}px;width:${sw}px;height:${L.lh}px;border-radius:${rad}px;background:${SC}"></div>
            <div class="k" data-k="wb${kk}" style="position:absolute;left:${X(l.st)}px;top:${ly}px;width:${ww}px;height:${L.lh}px;border-radius:${rad}px;background:#5a5a5a"></div>
            <div class="k" data-k="ib${kk}" style="position:absolute;left:${X(l.st+w0)}px;top:${ly}px;width:${iw}px;height:${L.lh}px;border-radius:${rad}px;background:${C.inv}"></div>
+           ${CUR?`<div class="k" data-k="gb${kk}" style="position:absolute;left:${X(l.st+w0+l.ins+(l.res||0))}px;top:${ly}px;width:${fr>=2&&l.gap>0?Math.max(0,X(l.st+w0+l.ins+(l.res||0)+l.gap)-X(l.st+w0+l.ins+(l.res||0))-2):0}px;height:${L.lh}px;border-radius:${rad}px;box-sizing:border-box;border:${fr>=2&&l.gap>0?"2px dashed #B85310":"0"};background:rgba(184,83,16,.14)"></div>`:""}
            <div class="k" data-k="rb${kk}" style="position:absolute;left:${X(l.st+w0+l.ins)}px;top:${ly}px;width:${rw}px;height:${L.lh}px;border-radius:${rad}px;background:#e8e8e8"></div>
            <div class="k" data-k="rp${kk}" style="position:absolute;left:${X(l.st+w0+l.ins)+10}px;top:${ly+(L.lh-fs*1.2)/2}px;font-size:${fs}px;font-weight:900;color:#1a1a1a;white-space:nowrap;opacity:${rw>(L.n===1?110:70)?1:0}">+${pc(l.res||0)} %</div>
            ${l.t?`<div style="position:absolute;left:${X0-112}px;top:${ly+(L.lh-17)/2}px;width:102px;text-align:right;font-size:13px;font-weight:700;color:#b4b4b4;white-space:nowrap">${l.t}</div>`:""}
@@ -5432,23 +5451,26 @@ function buildFrames(I,R){
          ${bars}
          <div class="k" data-k="sl${i}" style="position:absolute;left:${X0}px;top:${lab}px;width:540px;font-size:15px;opacity:${fr>=1?1:0}">${stL}</div>
          <div class="k" data-k="il${i}" style="position:absolute;left:${X0+W-(lanes||r.res>0?680:540)}px;top:${lab}px;width:${lanes||r.res>0?680:540}px;text-align:right;font-size:15px;opacity:${fr>=2?1:0}">${inL}</div>`}).join("");
-       F.push({g:"soc"+pi,h:chrome("Proč pojištění, když platím sociální?","Co vyplatí stát a co dorovná pojištění – "+esc(jm)+suf)+
+       F.push({g:(CUR?"socs":"soc")+pi,h:chrome(CUR?"Stávající pojištění vs. sociální":"Proč pojištění, když platím sociální?",CUR?"Jak vás kryje to, co už máte – "+esc(jm):"Co vyplatí stát a co dorovná pojištění – "+esc(jm)+suf)+
         `<div class="card" style="left:80px;top:170px;width:700px;height:140px;border-top:5px solid ${SC}"></div>
         <div style="position:absolute;left:112px;top:192px"><span class="pill" style="background:${SC}">SOCIÁLNÍ POJIŠTĚNÍ – STÁT</span><span class="mut" style="margin-left:14px;font-size:15px">${osvc?"platíte každý měsíc":"odvádí se z vaší práce každý měsíc"}</span></div>
         <div style="position:absolute;left:112px;top:226px;font-size:46px;font-weight:900">${kcm(soc)}</div>
         <div style="position:absolute;left:112px;top:284px;width:640px;font-size:14px;color:#b4b4b4">${osvc?"odhad: 29,2 % z poloviny zisku":`z hrubé mzdy ${kc(k.hruba)}: vy 7,1 % (${kc(socZ)}) + zaměstnavatel 24,8 % (${kc(socF)})`}</div>
         <div class="card" style="left:820px;top:170px;width:700px;height:140px;border-top:5px solid ${C.inv}"></div>
-        <div style="position:absolute;left:852px;top:192px"><span class="pill" style="background:${C.inv}">ŽIVOTNÍ POJIŠTĚNÍ – DOPLNĚK</span><span class="mut" style="margin-left:14px;font-size:15px">${multi?"vaše připojištění":"navrhované pojistné"}</span></div>
+        <div style="position:absolute;left:852px;top:192px"><span class="pill" style="background:${C.inv}">${CUR?"STÁVAJÍCÍ POJIŠTĚNÍ":"ŽIVOTNÍ POJIŠTĚNÍ – DOPLNĚK"}</span><span class="mut" style="margin-left:14px;font-size:15px">${CUR?(multi?"pojistné celé domácnosti":"dnes platíte"):multi?"vaše připojištění":"navrhované pojistné"}</span></div>
         <div style="position:absolute;left:852px;top:226px;font-size:46px;font-weight:900;color:#F37520">${mojePoj?kcm(mojePoj):"–"}</div>
-        <div style="position:absolute;left:852px;top:284px;width:640px;font-size:14px;color:#b4b4b4">${mojePoj?(multi?"jen "+esc(p.jmeno.split(" ")[0])+" · ":"")+Math.round(mojePoj/soc*100)+" % z toho, co platíte na sociální":"pojistné není zadané"}</div>
+        <div style="position:absolute;left:852px;top:284px;width:640px;font-size:14px;color:#b4b4b4">${mojePoj?(CUR?(multi?"celá domácnost · ":""):multi?"jen "+esc(p.jmeno.split(" ")[0])+" · ":"")+Math.round(mojePoj/soc*100)+" % z toho, co platíte na sociální":"pojistné není zadané"}</div>
         <div style="position:absolute;left:783px;top:223px;width:34px;height:34px;border-radius:50%;background:#2a2a2a;border:2px solid #F37520;text-align:center;line-height:30px;font-size:24px;font-weight:900">+</div>
-        <div style="position:absolute;left:${X(base)-310}px;top:328px;width:306px;text-align:right;font-size:14px;font-weight:700">dnešní čistý příjem ${kc(base)}</div>`+rows+
+        <div style="position:absolute;left:${X(base)-(CUR?564:310)}px;top:328px;width:${CUR?560:306}px;text-align:right;font-size:14px;font-weight:700">${CUR?`výdaje ${kc(k.vyd)} (plná čára) · `:""}dnešní čistý příjem ${kc(base)}</div>`+rows+
         `<div class="k" data-k="mk" style="position:absolute;left:${X(base)-1}px;top:350px;width:0;height:${Y0(ROW.length-1)+LY[LY.length-1].h-340}px;border-left:2px dashed #efefef;opacity:.6"></div>
+        ${CUR?`<div class="k" data-k="mv" style="position:absolute;left:${X(k.vyd)-1}px;top:350px;width:0;height:${Y0(ROW.length-1)+LY[LY.length-1].h-340}px;border-left:3px solid #f3f3f3;opacity:.75"></div>`:""}
         <div class="k" data-k="sum" style="position:absolute;left:80px;top:802px;width:1440px;font-size:19px">${sumTxt}</div>
-        <div class="foot">Sociální pojistné: ${osvc?"OSVČ jen odhad (29,2 % z poloviny zisku, zisk ≈ čistý příjem / 0,7) – skutečnou částku doplníme z přehledu ČSSZ":"zaměstnanec 7,1 % z hrubé mzdy, zaměstnavatel navíc 24,8 %"}. Dávky státu podle IOLDP a zákona o nemocenském pojištění, pojistné plnění podle modelace.</div>`,lbl:"Sociální vs. pojištění "+jm+lblSuf})})}};
+        <div class="foot">Sociální pojistné: ${osvc?"OSVČ jen odhad (29,2 % z poloviny zisku, zisk ≈ čistý příjem / 0,7) – skutečnou částku doplníme z přehledu ČSSZ":"zaměstnanec 7,1 % z hrubé mzdy, zaměstnavatel navíc 24,8 %"}. Dávky státu podle IOLDP a zákona o nemocenském pojištění, ${CUR?"pojistné částky podle stávajících smluv (invalidita a úmrtí rozložené jako měsíční renta na dobu krytí, nemoc = denní dávka × 365 / 12), porovnáno s dnešními výdaji":"pojistné plnění podle modelace"}.</div>`,lbl:(CUR?"Stávající pojištění vs. sociální ":"Sociální vs. pojištění ")+jm+lblSuf})})}};
     {const dok=kk=>kk.cilTyp==="prijem"?"celkový příjem":"výdaje s plánem",sf=kk=>R.varAlt?[" · pojištění dorovnává "+dok(kk)," – "+dok(kk)]:["",""];
      socFrames(k,R.pojOs,...sf(k));
      if(R.varAlt&&R.varAlt.kat[pi])socFrames(R.varAlt.kat[pi],R.varAlt.pojOsPlan,...sf(R.varAlt.kat[pi]))}
+    /* stávající krytí z dotazníku (zp_*): slajd „Stávající pojištění vs. sociální“ jde před návrh ŽP */
+    {const ST=k.stav||{};if(ST.inv1>0||ST.inv2>0||ST.inv3>0||ST.pn>0||ST.smrt>0){const n0=F.length;socFrames(k,R.pojOs,"","",true);F.splice(zpStart,0,...F.splice(n0))}}
   });
   // pojištění dětí
   if(!NOINS&&R.detiPoj.length){const n=R.detiPoj.length,w=Math.min(440,(1440-(n-1)*30)/n);
