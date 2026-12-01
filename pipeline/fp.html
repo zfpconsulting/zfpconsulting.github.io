@@ -1827,8 +1827,24 @@ function compute0(inp, today, ext) {
       stav: p.zp };
   });
   const katastrofy = katOf(!!S.poj_prijem, flags), katastrofyAlt = katOf(!S.poj_prijem, []);
+  /* vlastní pojistné částky v návrhu (Nastavení → Pojištění → Vlastní pojistné částky): prázdné pole = výpočet, číslo = ručně, 0 = riziko nepojistit.
+     Přepisují se částky u osoby (invalidita I.–III., PN Kč/den, smrt klesající / konstantní) – z nich jde modelace u všech pojišťoven i slidy. Spočítaná hodnota zůstává v *Auto (placeholder v editoru). */
+  const vlN = v => v !== "" && v != null && isFinite(+v) && +v >= 0;
+  const pojVlastni = (kat, fl) => {
+    const raw = [inp.klient || {}].concat(inp.partner && inp.partner.zapnuto ? [inp.partner] : []), kcz = n => Math.round(n).toLocaleString("cs-CZ") + " Kč";
+    kat.forEach((k, i) => { const r = raw[i] || {}, zm = [], fac = pvAnn(1, k.roky, S.renta_r);
+      k.invAll.forEach(x => { x.pcAuto = x.pcDop; });
+      k.pn.denniAuto = k.pn.denniDop; k.smrt.pcKlesAuto = k.smrt.pcKles; k.smrt.pcKonstAuto = k.smrt.pcKonst;
+      [["pv_inv1", 0, "I."], ["pv_inv2", 1, "II."], ["pv_inv3", 2, "III."]].forEach(([f, j, t]) => { if (!vlN(r[f])) return;
+        const x = k.invAll[j]; x.pcDop = Math.round(+r[f]); x.pcMin = Math.min(x.pcMin, x.pcDop); x.dop = fac > 0 ? x.pcDop / fac : 0; x.vlastni = true; zm.push(`invalidita ${t} st. ${kcz(x.pcDop)}`); });
+      if (vlN(r.pv_pn)) { const d = Math.round(+r.pv_pn); k.pn.denniDop = d; k.pn.treba = d > 0; k.pn.vlastni = true; zm.push(`PN ${d} Kč/den`); }
+      const sK = vlN(r.pv_smrt_kles), sT = vlN(r.pv_smrt_konst);
+      if (sK || sT) { if (sK) k.smrt.pcKles = Math.round(+r.pv_smrt_kles); if (sT) k.smrt.pcKonst = Math.round(+r.pv_smrt_konst);
+        k.smrt.pc = k.smrt.pcKles + k.smrt.pcKonst; k.smrt.treba = k.smrt.pc > 0; k.smrt.vlastni = true; zm.push(`smrt ${kcz(k.smrt.pc)}`); }
+      if (zm.length) fl.push(`${k.osoba.jmeno}: v návrhu pojištění jsou vlastní částky – ${zm.join(", ")}; zbytek se počítá.`); }); };
+  pojVlastni(katastrofy, flags); pojVlastni(katastrofyAlt, []);
   if (!zavisli) flags.push(zavazky > 0 ? "Úmrtí: bez partnera a dětí — krytí jen na splacení úvěrů." : "Úmrtí: bez partnera, dětí a závazků — nejsou závazky pro zajištění.");
-  katastrofy.forEach(k => { if (!k.pn.treba) flags.push(`${k.osoba.jmeno}: rezerva ${kc(k.pn.uspory)} pokryje 12 měsíců nemoci (potřeba ${kc(k.pn.need12)}) — PN není nutné pojistit.`); });
+  katastrofy.forEach(k => { if (!k.pn.treba && !k.pn.vlastni) flags.push(`${k.osoba.jmeno}: rezerva ${kc(k.pn.uspory)} pokryje 12 měsíců nemoci (potřeba ${kc(k.pn.need12)}) — PN není nutné pojistit.`); });
   const detiPoj = deti.map(d => Object.assign({ jmeno: d.jmeno, vek: d.vek }, DETI_POJ));
   /* pojišťovna modelace: NN Orange Risk, Kooperativa FLEXI, UNIQA Život & radost – stejné vstupy, stejný tvar výsledku */
   /* počítají se všechny; do plánu jde zvolená, bez volby ta nejlevnější. Ostatní se ukážou na slidu pro srovnání (logo + cena). */
@@ -4579,6 +4595,13 @@ function realokEditor(){const I=inp(),RE=I.realokace||{};
    <button class="btn btn--secondary btn--block" id="reAuto">${icoHTML("reset")}Načíst automatický návrh</button>`:""}`}
 let STEP=0;
 const STEPS=["Klient","Majetek","Cíle","Pojištění","Realokace","Nastavení"];
+/* vlastní pojistné částky v návrhu (prázdné = výpočet; placeholder ukazuje spočítanou hodnotu) */
+const PVF=["pv_smrt_kles","pv_smrt_konst","pv_inv1","pv_inv2","pv_inv3","pv_pn"];
+function pojVlastniUI(I){const ppl=[["klient",I.klient]].concat(I.partner&&I.partner.zapnuto?[["partner",I.partner]]:[]),K=(typeof R!=="undefined"&&R&&R.katastrofy)||[];
+  const on=ppl.some(([k])=>PVF.some(f=>{const v=get(I,k+"."+f);return v!==""&&v!=null})),ph=v=>`placeholder="${v!=null&&isFinite(+v)?"výpočet "+esc(fmtIn(Math.round(+v))):"výpočet"}"`;
+  return `<details class="more"${on?" open":""}><summary>Vlastní pojistné částky v návrhu (ručně)</summary><p class="hint">Prázdné pole = částka se spočítá z plánu. Vyplněné číslo přepíše výpočet v návrhu i v modelaci pojistného u všech pojišťoven, 0 = dané riziko nepojistit. Co nevyplníš, zůstává z výpočtu.</p>`
+  +ppl.map(([k,o],i)=>{const q=K[i]||{},iv=q.invAll||[],sm=q.smrt||{},pn=q.pn||{};
+    return `<div class="hint mt"><b>${esc((o&&o.jmeno)||k)}</b></div><div class="g">${fld("Smrt – klesající PČ (Kč)",k+".pv_smrt_kles","number",ph(sm.pcKlesAuto))}${fld("Smrt – konstantní PČ (Kč)",k+".pv_smrt_konst","number",ph(sm.pcKonstAuto))}${fld("Invalidita I. st. PČ (Kč)",k+".pv_inv1","number",ph((iv[0]||{}).pcAuto))}${fld("Invalidita II. st. PČ (Kč)",k+".pv_inv2","number",ph((iv[1]||{}).pcAuto))}${fld("Invalidita III. st. PČ (Kč)",k+".pv_inv3","number",ph((iv[2]||{}).pcAuto))}${fld("Pracovní neschopnost (Kč/den)",k+".pv_pn","number",ph(pn.denniAuto))}</div>`}).join("")+`</details>`}
 function zpPerson(p,nm){return `<div class="hint mt"><b>${esc(nm)}</b> – stávající krytí ŽP</div><div class="g">${fld("Invalidita I. st.",p+".zp_inv1")}${fld("Invalidita II. st.",p+".zp_inv2")}${fld("Invalidita III. st.",p+".zp_inv3")}${fld("Pracovní neschopnost Kč/den",p+".zp_pn")}${fld("Smrt",p+".zp_smrt")}</div>`}
 /* co chybí před prezentací – [krok, pole, text] */
 function missing(I,R){const M=[],add=(st,p,t)=>M.push({st,p,t}),noIns=!!((I.nastaveni||{}).bez_pojisteni);const ppl=[["klient",I.klient||{}]].concat(I.partner&&I.partner.zapnuto?[["partner",I.partner]]:[]);
@@ -4715,6 +4738,7 @@ function renderEditor(){
    ${!["nn","koop","uniqa","allianz","generali","cpp"].includes(POJV(I))?`<p class="hint">ČSOB: sazby z kalkulace Zeus (Náš život, 10/2026) pro vstupní věk 18–65 (rok počátku − rok narození) a konec nejvýš v 70 letech. Každý dospělý má vlastní smlouvu s povinným základním pojištěním smrti 1 000 Kč (30 Kč měsíčně). Sleva za výši pojistné částky se počítá u každého krytí zvlášť: konstantní PČ od 500 tis. 10 %, od 750 tis. 15 %, od 1 mil. 20 %, od 1,25 mil. 25 %, od 1,5 mil. 30 %; klesající PČ má prahy dvojnásobné (1 / 1,5 / 2 / 2,5 / 3 mil.). PN a trvalé následky bez slevy. Invalidita: každé krytí vyplácí 100 % PČ svého stupně. Děti pojišťuje ČSOB samostatnou smlouvou – s dětmi v plánu se ČSOB do srovnání nebere. Odchylka proti Zeus je do koruny – závazná je kalkulace v Zeus.</p>`:""}
    ${!["nn","koop","uniqa","allianz","generali","csob"].includes(POJV(I))?`<p class="hint">ČPP: sazby z kalkulačky SUS Plus (NEON Life – životní pojištění bez investiční složky, 10/2026) pro vstupní věk 18–64 a konec pojištění nejdéle 70 let (doba aspoň 5 let). NEON Risk nemá pojištění smrti nemocí, proto NEON Life. Povinné základní pojištění smrti s konstantní PČ (min. 30 000 Kč, do něj jde i 1× roční příjem) má 1. pojištěný; druhý dospělý má smrt i invaliditu za stejné sazby. Invalidita sjednat do 64 let, invalidita a PN nejdéle do 70; vyšší stupeň invalidity musí mít aspoň PČ nižšího. PN od 29. dne nemocí i úrazem, bez doloženého příjmu max. 600 Kč/den. Slevy: za vyšší pojistnou ochranu u konstantních PČ (z části nad 2 mil. 5 %, nad 4 mil. 10 %, každé krytí zvlášť) a za výši pojistného (z části 1 001–2 500 Kč 5 %, nad 2 500 Kč 10 %). Riziková skupina 1 (administrativa, bez sportu). Děti: trvalé následky úrazu s 10× progresí, závažná onemocnění rozšířená, denní odškodné od 1. dne. Odchylka proti SUS Plus je do 3 Kč na smlouvu – závazná je kalkulace v SUS Plus.</p>`:""}
    <p class="hint"${KOOPI(I)?' style="display:none"':""}>NN: sazby z kalkulace NN Stela 2.0 (10/2026). Sleva za výši pojistného (propojištěnost) se počítá sama z celého pojistného smlouvy: od 1 300 Kč 10 %, od 1 700 Kč 15 %, od 2 000 Kč 20 % (s kampaní Hypotéka 12 / 20 / 25 %). Riziková skupina 2–4 přidá k úrazovým rizikům 100 / 200 / 450 %. Program Fit snižuje smrt a invaliditu. Finální částka je vždy ta ze Stely.</p></details>
+   ${pojVlastniUI(I)}
    <label class="f">Screenshot modelace ŽP (zůstane jen do zavření stránky)<input type="file" id="shotIn" accept="image/*"></label>
    <p class="hint">Děti se pojišťují vždy stejně: trvalé následky úrazu 1 000 000 Kč s 10× progresí, závažná onemocnění dětí 500 000 Kč, denní odškodné léčení úrazu 400 Kč/den.</p></details>
    <p class="hint">Pojistné se nepočítá do výdajů – v plánu se platí z volného cash flow. Majetkové pojištění (nemovitost, domácnost, auto) se do prezentace nezahrnuje.</p>`},
@@ -5559,9 +5583,14 @@ function buildFrames(I,R){
     txFrames(TO,{"Volné cash flow":Math.max(R.cf,TO.reduce((a,x)=>a+x.castka,0))},{},true,"to","Trvalé příkazy","Trvalý příkaz",(NOINS?"Pravidelné investice z cash flow":"Pravidelné investice a pojištění z cash flow")); }
   // produkty
   const fee=x=>{const f=R.poplatky.find(q=>q.k===x.k);return f?(f.vstupJ||f.vstupM?kc(f.vstupJ)+(f.vstupM?` + ${fmt(f.vstupM)}/měs`:""):"0 Kč"):"–"};
+  /* pojištění v návrhu realokace: zrušení stávajícího ŽP (když ho klient má) a sjednání nového */
+  const stavZP=((R.poj||[]).find(x=>x.k==="zivotni")||{}).stav||0,maZP=stavZP>0||(R.maj||[]).some(a=>/Životní pojištění/.test(a.typ||""));
+  const insRows=NOINS?"":(maZP||R.pojNove>0?`<tr><td colspan="7" style="text-align:left;color:#F37520;font-weight:900;padding-top:14px">Pojištění</td></tr>`:"")
+    +(maZP?`<tr><td style="font-weight:700">Stávající životní pojištění</td><td>–</td><td>0${NB}Kč</td><td></td><td class="mut">–</td><td class="${stavZP>0?"red":"mut"}">${stavZP>0?sgn(-stavZP):"–"}</td><td class="mut" style="text-align:left;font-style:italic;white-space:normal">Zrušit – nahradí ho nové pojištění podle modelace</td></tr>`:"")
+    +(R.pojNove>0?`<tr><td style="font-weight:700">Životní pojištění – nové${R.nn&&R.nn.pojistovna?" ("+esc(pojInfo(R.nn).n)+")":""}</td><td>–</td><td>${kc(R.pojNove)}</td><td></td><td class="mut">–</td><td class="grn">${sgn(R.pojNove)}</td><td class="mut" style="text-align:left;font-style:italic;white-space:normal">Sjednat – pojistné z volného cash flow</td></tr>`:"");
   F.push({g:"r2",h:chrome("Návrh realokace","Detailní přehled produktů a změn"+(R.manual?" (upraveno ručně)":""))+`<table class="t" style="left:50px;top:170px;width:1500px;font-size:15.5px"><tr><th>Produkt</th><th>Nový zůstatek</th><th>Měs. vklady</th><th>Podíl</th><th>Korekce zůst.</th><th>Korekce vkl.</th><th>Poznámka</th></tr>
    ${R.produkty.map(p=>`<tr><td style="font-weight:700">${esc(p.nazev)}</td><td>${kc(p.zust)}</td><td>${kc(p.mes)}</td><td>${p.podil} %</td><td class="${p.korZ>0?"grn":p.korZ<0?"red":"mut"}">${sgn(p.korZ)}</td><td class="${p.korV>0?"grn":p.korV<0?"red":"mut"}">${sgn(p.korV)}</td><td class="mut" style="text-align:left;font-style:italic;white-space:normal">${esc(p.pozn)}</td></tr>`).join("")}
-   <tr class="sum"><td>Celkem</td><td>${kc(R.produkty.reduce((s,p)=>s+p.zust,0))}</td><td>${kc(R.produkty.reduce((s,p)=>s+p.mes,0))}</td><td>100 %</td><td></td><td class="grn">${sgn(R.produkty.reduce((s,p)=>s+p.korV,0))}</td><td></td></tr></table>
+   <tr class="sum"><td>Celkem</td><td>${kc(R.produkty.reduce((s,p)=>s+p.zust,0))}</td><td>${kc(R.produkty.reduce((s,p)=>s+p.mes,0))}</td><td>100 %</td><td></td><td class="grn">${sgn(R.produkty.reduce((s,p)=>s+p.korV,0))}</td><td></td></tr>${insRows}</table>
    <div class="foot">Procentní podíl se týká zůstatků; pravidelné vklady se v čase rebalancují.</div>`,lbl:"Produkty"});
   // portfolio – přehled, pak se postupně „otevře“ každý produkt (informace + historický graf)
   {
@@ -5702,7 +5731,7 @@ function buildFrames(I,R){
   // realizace
   const k0=R.katastrofy[0];
   const PO=R.pojOs,poTxt=PO&&R.katastrofy.length>1&&PO.dosp.every(x=>x!=null)?R.katastrofy.map((k,i)=>esc(k.osoba.jmeno.split(" ")[0])+" "+kcm(PO.dosp[i])).join(" · ")+(PO.detiCelkem?" · děti "+kcm(PO.detiCelkem):""):PO&&PO.detiCelkem&&PO.dosp[0]!=null?kcm(PO.dosp[0])+" · děti "+kcm(PO.detiCelkem):kcm(R.pojNove);
-  const steps=[["Upravit životní pojištění",`invalidita III. ${mil(k0.invAll[2].pcDop)} · II. ${mil(k0.invAll[1].pcDop)} · I. ${mil(k0.invAll[0].pcDop)}${k0.pn.treba?` · PN ${fmt(k0.pn.denniDop)} Kč/den`:""} · ${poTxt}`],
+  const steps=[[maZP?"Zrušit stávající životní pojištění a sjednat nové":"Sjednat životní pojištění",`invalidita III. ${mil(k0.invAll[2].pcDop)} · II. ${mil(k0.invAll[1].pcDop)} · I. ${mil(k0.invAll[0].pcDop)}${k0.pn.treba?` · PN ${fmt(k0.pn.denniDop)} Kč/den`:""} · ${poTxt}`],
    [`Realokovat ${kc(R.transakce.filter(t=>!t.chybi).reduce((a,t)=>a+t.castka,0))}${R.transakce.some(t=>t.naUcet)?` (z toho ${kc(doPlanu)} do investic)`:""}`,"→ "+R.pozice.filter(p=>p.jednor>0).map(p=>esc(p.nazev)).join(", ")],
    [`Nastavit trvalé příkazy ${kcm(R.pmtCelkem+(R.dipX||0))}`,R.pozice.filter(p=>p.mesicne>0).map(p=>`${esc(p.nazev.replace("Conseq akciové portfolio","Conseq akcie"))} ${fmt(p.mesicne)}`).join(" · ")+(R.cile.some(c=>c.flowTo)?" · splněný cíl → platba jde do dalšího":"")],
    [`Rezerva ${kc(R.rez.cil)}`,R.rez.chybi?(R.rez.pmt?`doplní se z cash flow ${kc(R.rez.pmt)}/měs, hotová ${R.rez.datum.getMonth()+1}/${R.rez.datum.getFullYear()}`:`chybí ${kc(R.rez.chybi)} – cash flow nestačí`):`hotová ihned (${R.rez.pravidlo})`]]
