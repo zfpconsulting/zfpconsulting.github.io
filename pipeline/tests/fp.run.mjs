@@ -1867,6 +1867,33 @@ tests["čistá mzda z OVZ (IOLDP): sleva na poplatníka, děti, úroky z hypoté
   eq(r.zam > 41000 && r.zam % 1000 === 0, true, "přepočet po změně OVZ, na tisíce: " + r.zam);
   eq(errors, [], "chyby v konzoli"); await ctx.close();
 };
+const POJ_BASE = { klient: { jmeno: "Jan Novák", narozen: "1990-05-05", zam: 70000, vydaje_osobni: 35000, starobni: 22000, inv1: 8000, inv2: 12000, inv3: 20000, bez_partnera: true, hruba: 95000 }, partner: { zapnuto: false }, deti: [], motivace: "x",
+  majetek: [{ typ: "Spořicí účet", nazev: "S", hodnota: 800000 }], uvery: [], cile: [{ nazev: "Auto", castka: 400000, za_let: 3 }], renta: { mesicne: 0, od_veku: "" }, nastaveni: {} };
+tests["pojištění: vlastní pojistné částky v návrhu (Nastavení) přepíšou výpočet, prázdné pole = výpočet, 0 = nepojistit"] = async () => {
+  const { ctx, page, errors } = await open();
+  const get = () => page.evaluate(() => { compute(); const k = R.katastrofy[0]; return { inv: k.invAll.map(x => x.pcDop), auto: k.invAll.map(x => x.pcAuto), dop3: k.inv.dop, pn: k.pn.denniDop, pnTreba: k.pn.treba, smK: k.smrt.pcKles, smT: k.smrt.pcKonst, smTreba: k.smrt.treba, poj: R.pojNove, flags: R.flags.filter(f => /vlastní částky/.test(f)) }; });
+  await setPlan(page, Object.assign({}, POJ_BASE, { pojisteni: { zivotni: { stav: 0, navrh: 0 } } })); const a = await get();
+  assert(a.inv[2] > 0 && a.poj > 0, "výpočet dává invaliditu III. i pojistné"); eq(a.flags, [], "bez ručních částek žádné upozornění"); eq(a.inv, a.auto, "pcAuto = výpočet");
+  await setPlan(page, Object.assign({}, POJ_BASE, { pojisteni: { zivotni: { stav: 0, navrh: 0 } }, klient: { ...POJ_BASE.klient, pv_inv3: 2500000, pv_inv1: 0, pv_pn: 300, pv_smrt_konst: 1000000, pv_smrt_kles: "" } })); const b = await get();
+  eq(b.inv[2], 2500000, "invalidita III. ručně"); eq(b.inv[0], 0, "invalidita I. = 0 → nepojistit"); eq(b.inv[1], a.inv[1], "invalidita II. zůstává z výpočtu");
+  eq(b.auto, a.auto, "spočítaná hodnota zůstává v pcAuto"); eq([b.pn, b.pnTreba], [300, true], "PN ručně"); eq([b.smT, b.smTreba], [1000000, true], "smrt konstantní ručně"); eq(b.smK, a.smK, "smrt klesající z výpočtu");
+  assert(b.dop3 > 0 && Math.abs(pvAnn(b.dop3, Math.round(await page.evaluate(() => R.katastrofy[0].roky * 12)), await page.evaluate(() => R.S.renta_r)) - 2500000) < 5, "měsíční dorovnání odpovídá ručně zadané PČ");
+  assert(b.poj > 0 && b.poj !== a.poj, "pojistné v modelaci se přepočítá (" + a.poj + " → " + b.poj + ")"); assert(b.flags.length === 1 && /2\s?500\s?000/.test(b.flags[0]), "plán upozorní na vlastní částky: " + b.flags.join("|"));
+  const ui = await page.evaluate(() => { for (let i = 0; i < 12; i++) { STEP = i; try { renderEditor(); } catch (e) {} const x = document.querySelector('#ed input[data-p="klient.pv_inv3"]'); if (x) return { v: x.value, n: PVF.every(f => document.querySelector('#ed input[data-p="klient.' + f + '"]')), ph: document.querySelector('#ed input[data-p="klient.pv_inv2"]').placeholder }; } return null; });
+  assert(ui && ui.n, "všech 6 polí v editoru"); assert(/2\s?500\s?000/.test(ui.v), "hodnota v poli: " + ui.v); assert(/výpočet\s*\d/.test(ui.ph), "placeholder ukazuje výpočet: " + ui.ph);
+  eq(errors, [], "chyby v konzoli"); await ctx.close();
+};
+tests["návrh realokace: pojištění – zrušení stávajícího (jen když ho mají) a sjednání nového; krok Realizace"] = async () => {
+  const { ctx, page, errors } = await open();
+  const info = () => page.evaluate(() => { const r2 = FR.find(f => f.g === "r2"); const t = r2 ? r2.h.replace(/<[^>]+>/g, "|") : ""; return { ma: /Stávající životní pojištění/.test(t), nove: /Životní pojištění – nové/.test(t), step: (FR.find(f => f.lbl === "Realizace") || { steps: [] }).steps[0] }; });
+  await setPlan(page, Object.assign({}, POJ_BASE, { pojisteni: { zivotni: { stav: 1500, navrh: 0 } } })); const a = await info();
+  eq([a.ma, a.nove], [true, true], "má pojištění: řádek zrušení i nové"); assert(/Zrušit stávající/.test(a.step[0]), "krok Realizace: " + a.step[0]);
+  await setPlan(page, Object.assign({}, POJ_BASE, { pojisteni: { zivotni: { stav: 0, navrh: 0 } } })); const b = await info();
+  eq([b.ma, b.nove], [false, true], "nemá pojištění: jen nové"); assert(/^Sjednat/.test(b.step[0]), "krok Realizace: " + b.step[0]);
+  await setPlan(page, Object.assign({}, POJ_BASE, { pojisteni: { zivotni: { stav: 1500, navrh: 0 } }, nastaveni: { bez_pojisteni: true } })); const c = await info();
+  eq([c.ma, c.nove], [false, false], "Neřešit pojištění: v realokaci nic o pojištění");
+  eq(errors, [], "chyby v konzoli"); await ctx.close();
+};
 let ok = 0, bad = 0;
 for (const [name, fn] of Object.entries(tests).filter(([n])=>n.includes(process.env.F||""))) {
   const t0 = Date.now();
