@@ -217,6 +217,41 @@ const tests = {
     eq(errors, [], "chyby");
     await ctx.close();
   },
+
+  async "ŽP nahrazuje naši ŽP ve stornolhůtě: storno staré (60/60) se odečte od provize nové; stará se pak v Obratu nestornuje podruhé"() {
+    const OLD = { p: "ŽP", amt: 1000, var: "NN_OR", yrs: 20, share: 100 };
+    const store = { "settings/main": S(), "leads/a": L("Jan Novák", "podpis", "2026-01-10T10:00:00Z", 100, { pointsManual: null, items: [OLD] }),
+      "leads/b": L("Novák Jan", "nabidka", null, null, { pointsManual: null, items: [{ p: "ŽP", amt: 1500, var: "NN_OR", yrs: 20, share: 100 }] }) };
+    const { ctx, page, errors } = await at("2026-11-10", store, { width: 1440 });
+    const r = await page.evaluate(() => {
+      const oldPts = itemCalc({ p: "ŽP", amt: 1000, var: "NN_OR", yrs: 20 }).pts, newPts = itemCalc({ p: "ŽP", amt: 1500, var: "NN_OR", yrs: 20 }).pts;
+      openEdit(leads.find(l => l.id === "b")); const it = formItems[0]; document.getElementById("it" + it._k + "_nahr").click();
+      const it2 = formItems[0], n = nahrCalc(it2, "nabidka", ""), c = calcTotal(), txt = document.getElementById("it" + it2._k + "_nsto").textContent;
+      /* ručně zadaná stará smlouva = stejný výsledek */
+      const man = nahrCalc({ p: "ŽP", nahr: true, nahrVar: "NN_OR", nahrAmt: 1000, nahrYrs: 20, nahrZal: "2026-01-10" }, "nabidka", "");
+      const late = nahrCalc({ p: "ŽP", nahr: true, nahrVar: "NN_OR", nahrAmt: 1000, nahrYrs: 20, nahrZal: "2021-01-10" }, "nabidka", "");
+      const lp = leadPointsFromItems([{ p: "ŽP", pts: 50, share: 100, nahr: true, nahrPts: 12 }, { p: "DPS", pts: 10, share: 50 }], "nabidka");
+      return { ref: it2.nahrRef, oldPts, newPts, n: n && n.pts, m: n && n.m, total: c.total, sto: c.sto, txt, man: man && man.pts, late: late ? late.pts : null, lp };
+    });
+    eq(r.ref, { lid: "a", idx: 0 }, "jediná stará ŽP klienta (i s prohozeným jménem) se vybere sama");
+    eq(r.m, 10, "10 zaplacených měsíců"); assert(Math.abs(r.n - Math.round(r.oldPts * 50 / 60 * 10) / 10) < 0.11, "storno = 50/60 z provize staré: " + r.n + " vs " + r.oldPts);
+    assert(Math.abs(r.total - (r.newPts - r.n)) < 0.11 && r.sto === r.n, "body obchodu = nová − storno staré");
+    assert(/50\/60/.test(r.txt) && /−/.test(r.txt), "řádek storna u položky: " + r.txt);
+    eq(r.man, r.n, "ruční zadání staré smlouvy počítá stejně"); eq(r.late, 0, "po 60 měsících už storno není");
+    eq(r.lp, 43, "uložené body: 50 − 12 + 10 × 50 %");
+    await ctx.close();
+    /* podepsaná nová smlouva s odkazem na starou → stará (i když ji později označí jako zaniklou) se v Obratu neodečte podruhé */
+    const st2 = { "settings/main": S(), "leads/a": L("Jan Novák", "podpis", "2026-01-10T10:00:00Z", 100, { items: [{ ...OLD, pts: 100, storno: true, zal: "2026-01-10", zan: "2026-11-05" }] }),
+      "leads/b": L("Jan Novák", "podpis", "2026-11-05T10:00:00Z", 60, { items: [{ p: "ŽP", amt: 1500, var: "NN_OR", yrs: 20, share: 100, pts: 120, nahr: true, nahrRef: { lid: "a", idx: 0 }, nahrPts: 60 }] }) };
+    const o2 = await at("2026-11-10", st2, { width: 1440 });
+    eq(await o2.page.evaluate(() => allStornos().length), 0, "storno staré už je v nové smlouvě");
+    await o2.ctx.close();
+    const st3 = JSON.parse(JSON.stringify(st2)); st3["leads/b"].stage = "lost";
+    const o3 = await at("2026-11-10", st3, { width: 1440 });
+    eq(await o3.page.evaluate(() => allStornos().length), 1, "bez podepsané náhrady se stará stornuje v Obratu");
+    await o3.ctx.close();
+    eq(errors, [], "chyby");
+  },
 };
 
 let ok = 0, bad = 0;
