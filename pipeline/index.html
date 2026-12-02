@@ -1368,12 +1368,8 @@ b.acc{color:var(--accent-text)}
         </div>
       </div>
       <div class="fg lnext">
-        <h3 class="sechead">Další krok</h3>
-        <div class="group">
-          <div class="frow"><label for="f_next">Co</label><input id="f_next" placeholder="např. zavolat kvůli schůzce"></div>
-          <div class="frow"><label for="f_date">Kdy</label><input id="f_date" type="date"></div>
-        </div>
-        <div class="quick" id="quickDates"></div>
+        <h3 class="sechead">Úkoly</h3>
+        <div class="group" id="lTasks"></div>
         <p class="taskhint" id="taskHint"></p>
       </div>
       <div class="fg lnote">
@@ -6021,7 +6017,7 @@ async function meetOutcome(l,m,kind){
   if(frozen){patch.nextStep="";patch.nextDate=null;form.f_stage="zamrzly";form.f_next="";form.f_date=""}
   try{await db.doc("leads/"+cur.id).update(patch)}catch(e){toast("Nepodařilo se uložit");return false}
   const next={...cur,...patch};
-  if(typeof editing!=="undefined"&&editing&&editing.id===cur.id&&$("dlg").open){editing={...editing,...patch};syncFormFields(form);renderLog(editing)}
+  if(typeof editing!=="undefined"&&editing&&editing.id===cur.id&&$("dlg").open){editing={...editing,...patch};syncFormFields(form);renderLog(editing);try{renderLeadTasks()}catch(e){}}
   if(kind==="zrusil"){toast("Zrušeno · "+(patch.stage?"zpět v Osloven, ":"")+"domluv nový termín");return true}
   if(!next.phone&&!next.email){toast("Nedošel · zamrzlý · lead nemá telefon ani e-mail na SMS");return true}
   toast("Nedošel · přesunuto do Zamrzlý");
@@ -7014,7 +7010,6 @@ async function quickNo(l0){
 function fillSelect(sel,opts){if(!opts.some(o=>o[2])){sel.replaceChildren(...opts.map(([v,t])=>el("option",{value:v},t)));return}const out=[],grp=new Map();opts.forEach(([v,t,g])=>{const o=el("option",{value:v},t);if(!g){out.push(o);return}if(!grp.has(g)){const og=el("optgroup",{label:g});grp.set(g,og);out.push(og)}grp.get(g).append(o)});sel.replaceChildren(...out)}
 fillSelect($("f_source"),[["","Nevybráno"],...SOURCES.map(s=>[s,s])]);
 fillSelect($("f_stage"),STAGES.map(s=>[s.k,s.t]));
-$("quickDates").replaceChildren(...[["Zítra",1],["Za 3 dny",3],["Za týden",7],["Za 14 dní",14]].map(([t,n])=>el("button",{type:"button",onclick:()=>{const d=addWorkDays(n);$("f_date").value=d;if(d!==addDays(n))toast("Vychází na víkend, posunuto na pondělí "+fmtDate(d))}},t)));
 $("f_stage").addEventListener("change",()=>{syncSigned();renderItems()});
 function syncSigned(){const p=SIGNED($("f_stage").value);$("signedWrap").hidden=!p;if(p&&!$("f_signed").value)$("f_signed").value=todayStr()}
 
@@ -7241,11 +7236,11 @@ function openEdit(l){
   $("f_name").value=l?.name||"";$("f_phone").value=l?.phone||"";$("f_email").value=l?.email||"";$("f_address").value=l?.address||"";
   $("f_source").value=l?.source||"";$("f_stage").value=l?.stage||"novy";
   $("f_signed").value=l?.signedAt||"";$("f_ref").value=l?.referredBy||"";syncCallBtn();
-  $("f_next").value=l?.nextStep||"";$("f_date").value=l?.nextDate||"";$("f_note").value=l?.note||"";
+  $("f_note").value=l?.note||"";
   {const lc=l&&clientOfLead(l);if(lc){if(!l.phone&&lc.phone)$("f_phone").value=lc.phone;if(!l.email&&lc.email)$("f_email").value=lc.email;if(!l.address&&lc.address)$("f_address").value=lc.address;if(!l.note&&lc.note)$("f_note").value=lc.note}}$("f_log").value="";
   formItems=(l?.items||[]).map(it=>{const n=normItem(it);return {...n,var:n.var||PROD[n.p]?.def,share:n.share??l?.share??100,_k:++itemSeq}});
   $("f_points").value=l?.pointsManual??(l&&!l.items?.length&&l.points!=null?l.points:"");
-  renderTaskHint();
+  renderTaskHint();renderLeadTasks();
   $("f_logAt").value=localDT();$("delBox").hidden=!l;$("toCliBtn").hidden=!(l&&!l.shared&&!SIGNED(l.stage)&&!(l.items||[]).length);$("delBtn").hidden=false;$("fErr").hidden=true;$("logBox").hidden=!l;
   try{fpLeadBox(l)}catch(err){console.warn("finanční plán",err)}
   {const b=$("docsBox");b.hidden=!l;try{if(l&&window.Docs)Docs.mount(b,docOwnerLead(l));else b.replaceChildren()}catch(err){console.warn("soubory",err);b.hidden=true}}
@@ -7281,7 +7276,10 @@ $("callNo").onclick=async()=>{
   const n=(editing?.log||[]).filter(x=>x.call==="no").length+1;
   const okNo=await addLog("Nezvedl"+(n>1?" ("+n+". pokus)":""),{call:"no"});
   if(okNo){await formContacted()}
-  if(okNo&&!$("f_date").value){$("f_date").value=addWorkDays(1);toast("Zapsáno · další pokus zítra")}
+  /* další pokus zítra – zapíše se rovnou do dalšího kroku leadu (z něj se udělá úkol), stejně jako u rychlého „Nezvedl“ v pipeline */
+  if(okNo&&editing){const cur=leads.find(x=>x.id===editing.id)||editing;
+    if(!cur.shared&&(!cur.nextDate||cur.nextDate<=todayStr())){const p={nextDate:addWorkDays(1),updatedAt:new Date().toISOString()};if(!cur.nextStep)p.nextStep="Zavolat znovu";
+      try{await db.doc("leads/"+cur.id).update(p);editing={...editing,...p};toast("Zapsáno · další pokus zítra");renderLeadTasks()}catch(e){}}}
   if(editing){const l={...editing,name:$("f_name").value.trim()||editing.name,phone:$("f_phone").value.trim(),email:$("f_email").value.trim()};offerNoAnswerSms(leadMsgCtx(l),editing.log,r=>logLeadMsg(l,r),l)}
 };
 $("callYes").onclick=async()=>{if(await addLog("Hovor proběhl",{call:"yes"}))await formContacted()};
@@ -7321,8 +7319,11 @@ $("form").addEventListener("submit",async e=>{
     signedAt:SIGNED(stage)?($("f_signed").value||todayStr()):null,
     paidAt:stage==="vyplaceno"?(editing?.paidAt||todayStr()):null,
     products:items.length?[...new Set(items.map(i=>itemLabel(i)))]:(editing?.products||[]),
-    nextStep:$("f_next").value.trim(),nextDate:$("f_date").value||null,note:$("f_note").value.trim(),updatedAt:now
+    note:$("f_note").value.trim(),updatedAt:now
   };
+  /* další krok existujícího leadu se mění jen přes jeho úkoly (karta Úkoly); nový lead si krok a termín zadá rovnou v tomto formuláři */
+  const nl=!editing&&newLeadTask?{text:newLeadTask.text.value.trim(),due:newLeadTask.dP.due||"",time:newLeadTask.dP.due&&newLeadTask.dP.time?newLeadTask.dP.time:""}:null;
+  if(nl){data.nextStep=nl.text;data.nextDate=nl.due||null}
   if(!editing||editing.stage!==stage)data.stageAt=now;
   if(editing&&editing.stage!==stage)armFlip({...editing,points:data.points},stage);
   if(!data.name){$("f_name").focus();return}
@@ -7331,6 +7332,8 @@ $("form").addEventListener("submit",async e=>{
     let id=editing?.id;
     if(editing)await db.doc("leads/"+editing.id).update(data);
     else{data.createdAt=now;data.lastContact=now;data.log=[];id=(await db.collection("leads").add(data)).id}
+    /* termín s časem u nového leadu: úkol se založí hned i s časem (jinak by ho za chvíli založil jen z kroku a data, bez času a upozornění) */
+    if(nl&&nl.time&&nl.text&&ACTIVE(stage)&&!LT_SKIP.test(nl.text)){await db.doc("mytasks/auto_"+id).set({text:nl.text,client:data.name,due:nl.due,dueTime:nl.time,remind:0,done:"",createdAt:now,leadId:id,auto:true,key:nl.text+"|"+nl.due}).catch(()=>{});try{taskPushEnsure();pushSyncReminders(false,true).catch(()=>{})}catch(e){}}
     if(typeof Deals!=="undefined")Deals.afterSave(id,editing?.items||[],items);
     linkPushToClient(id,{phone:data.phone,email:data.email,address:data.address,note:data.note}).catch(()=>{});
     $("dlg").close();toast(editing?"Uloženo":"Lead přidán");
@@ -9089,7 +9092,7 @@ async function updateEurRate(){
   updateEurRate();
   /* soubory u klientů (docs.js se načítá odděleně a může naběhnout o chvilku později než tahle appka) */
   {let tries=0;const start=()=>{if(window.Docs){Docs.init({db,newId,toast,gfetch,token:()=>GAuth.token(),demo:DEMO});Docs.onChange(()=>{try{render()}catch(e){}})}else if(tries++<60)setTimeout(start,100)};start()}
-  db.collection("leads").onSnapshot(snap=>{leads=snap.docs.map(d=>({id:d.id,...d.data()}));leadsLoaded=true;if(typeof scheduleLeadTasks==="function")scheduleLeadTasks();linkSyncSoon();render();scheduleSync();scheduleTasks();if(typeof Deals!=="undefined")Deals.tick()});
+  db.collection("leads").onSnapshot(snap=>{leads=snap.docs.map(d=>({id:d.id,...d.data()}));leadsLoaded=true;try{if(editing&&$("dlg").open&&typeof renderLeadTasks==="function")renderLeadTasks()}catch(e){}if(typeof scheduleLeadTasks==="function")scheduleLeadTasks();linkSyncSoon();render();scheduleSync();scheduleTasks();if(typeof Deals!=="undefined")Deals.tick()});
   db.collection("clients").onSnapshot(snap=>{clients=snap.docs.map(d=>({id:d.id,...d.data()}));if(!cliLoaded){cliLoaded=true;if(typeof scheduleLeadTasks==="function")scheduleLeadTasks()}linkSyncSoon();stafleOv.clear();if(view==="cli"||view==="duch")render();pfSyncClientsSoon()});
   db.collection("duchod").onSnapshot(snap=>{duchod=snap.docs.map(d=>({id:d.id,...d.data()}))});
   db.collection("fplan").onSnapshot(snap=>{fplans=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="fp")renderFpTab()});
@@ -9612,17 +9615,27 @@ function tkMerge(texts){const seen=new Set(),out=[];for(const t of texts)for(con
   return out.length>1?out.map(x=>"• "+x).join("\n"):(out[0]||"")}
 const tkMinDue=a=>a.filter(Boolean).sort()[0]||"";
 function tkSame(a,b){if(a.leadId&&b.leadId)return a.leadId===b.leadId;return !!(a.client&&b.client&&sameName(a.client,b.client))}
-async function addClientTask(o){ /* o={text,client,due,leadId} */
+async function addClientTask(o){ /* o={text,client,due,leadId,dueTime,remind,syncLead} – vrací {id,text,due} výsledného (nového nebo sloučeného) úkolu.
+     syncLead: úkol z karty klienta – výsledný text a termín se propíšou i do dalšího kroku leadu (stejně jako úprava úkolu v záložce Úkoly) */
   const nw={text:String(o.text||"").trim(),client:o.client||"",due:o.due||"",leadId:o.leadId||"",dueTime:o.dueTime||"",remind:+o.remind||0};if(!nw.text)return;
+  const L=o.syncLead&&nw.leadId?leads.find(x=>x.id===nw.leadId):null;
   /* čas řečený přímo v textu („v úterý okolo 11“) se změní na deadline s časem, ať upozornění cinkne; výslovně zadaný čas se nepřepisuje */
   if(!nw.dueTime){const nt=tkNatural(nw.text,new Date());if(nt&&(!nw.due||nw.due===nt.due||nw.due===taskDefDue())){nw.due=nt.due;nw.dueTime=nt.time;nw.remind=0}}
   const ex=nw.client||nw.leadId?myTasks.find(t=>!t.done&&!t.hidden&&tkSame(t,nw)):null;
-  if(!ex){await db.collection("mytasks").add({text:nw.text,client:nw.client,due:nw.due,done:"",createdAt:new Date().toISOString(),...(nw.leadId?{leadId:nw.leadId}:{}),...(nw.dueTime?{dueTime:nw.dueTime,remind:nw.remind}:{})});return}
+  if(!ex){const rec={text:nw.text,client:nw.client,due:nw.due,done:"",createdAt:new Date().toISOString(),...(nw.leadId?{leadId:nw.leadId}:{}),...(nw.dueTime?{dueTime:nw.dueTime,remind:nw.remind}:{})};
+    /* aktivní lead: úkol rovnou jako jeho automatický (auto_<lead>), ať ho synchronizace z dalšího kroku nezaložila podruhé */
+    const auto=!!(L&&!L.shared&&!L.example&&ACTIVE(L.stage)&&!LT_SKIP.test(nw.text));let id;
+    if(auto){id="auto_"+L.id;await db.doc("mytasks/"+id).set({...rec,auto:true,key:nw.text+"|"+nw.due})}
+    else id=(await db.collection("mytasks").add(rec)).id;
+    if(L)await leadFromTask({leadId:L.id,rid:id},{text:nw.text,due:nw.due});
+    return {id,text:nw.text,due:nw.due}}
   const text=tkMerge([ex.text,nw.text]),due=tkMinDue([ex.due,nw.due]),p={};
   if(text!==ex.text)p.text=text;if(due!==(ex.due||""))p.due=due;
   if(nw.dueTime&&nw.due&&nw.due===due){p.dueTime=nw.dueTime;p.remind=nw.remind}else if(p.due&&due!==(ex.due||"")&&ex.dueTime){p.dueTime="";p.remind=0}
   if(Object.keys(p).length)await db.doc("mytasks/"+ex.id).update(p);
-  if(p.text)ex.text=p.text;if("due" in p)ex.due=p.due}
+  if(p.text)ex.text=p.text;if("due" in p)ex.due=p.due;
+  if(L)await leadFromTask({leadId:L.id,rid:ex.id},{text:ex.text,due:ex.due});
+  return {id:ex.id,text:ex.text,due:ex.due}}
 let tkBusy=false;
 async function consolidateClientTasks(){if(tkBusy||!tasksLoaded||!leadsLoaded||!db)return;tkBusy=true;
   try{const open=myTasks.filter(t=>!t.done&&!t.hidden&&(t.client||t.leadId)),used=new Set();
@@ -9729,9 +9742,9 @@ function asPipeTasks(){ /* otevřené + čerstvě hotové (1 den), seřazené po
   const L=asAllTasks().filter(t=>t.st!=="hotovo"||(t.done&&Date.parse(t.done)>=Date.now()-864e5));
   return L.sort((a,b)=>(a.st==="hotovo")-(b.st==="hotovo")||asSortT(a,b));
 }
-function asTaskRow(t){
+function asTaskRow(t,noSub){
   const tag=t.st==="hotovo"?null:asDueTag(t);
-  const sub=t.client||"";
+  const sub=noSub?"":t.client||"";
   const lead=el("span",{class:"tkchk"+(t.st==="hotovo"?" on":""),role:"checkbox","aria-checked":String(t.st==="hotovo"),"aria-label":"Hotovo",onclick:e=>{e.stopPropagation();asMyDone(t)}});
   return el("button",{type:"button",class:"row row-btn tkrow"+(t.st==="hotovo"?" done":""),onclick:()=>asOpenMine(t)},
     lead,el("span",{class:"main"},el("div",{class:"t"},t.text),sub?el("div",{class:"s"},sub):null),
@@ -9786,7 +9799,9 @@ function asNewTask(preset){
   const save=async()=>{
     const tx=text.value.trim();if(!tx){$("edDlg").close();return}
     if(busy)return;busy=true;
-    try{await addClientTask({text:tx,client:client?client.n:"",due:dP.due||"",dueTime:dP.due&&dP.time?dP.time:"",remind:0});$("edDlg").close();toast(dP.due&&dP.time?"Úkol uložen · push notifikace "+dlTxt(dP.due,dP.time):"Úkol uložen");try{pushSyncReminders(false,true).catch(()=>{})}catch(e){}}catch(e){toast("Nepodařilo se uložit")}finally{busy=false}
+    /* z karty klienta (preset.leadId): úkol patří leadu a jeho text a termín se propíšou do dalšího kroku; po změně klienta v seznamu už ne */
+    const ofLead=!!(preset.leadId&&client&&preset.client&&client.n===preset.client);
+    try{await addClientTask({text:tx,client:client?client.n:"",due:dP.due||"",dueTime:dP.due&&dP.time?dP.time:"",remind:0,...(ofLead?{leadId:preset.leadId,syncLead:true}:{})});$("edDlg").close();toast(dP.due&&dP.time?"Úkol uložen · push notifikace "+dlTxt(dP.due,dP.time):"Úkol uložen");try{pushSyncReminders(false,true).catch(()=>{})}catch(e){}}catch(e){toast("Nepodařilo se uložit")}finally{busy=false}
   };
   openSheet("Nový úkol",[
     el("div",{class:"group"},el("div",{class:"frow col"},el("label",{},"Úkol"),text),dP.row,dP.pan),
@@ -9806,6 +9821,31 @@ function asOpenMine(t){
       t.client?el("button",{type:"button",class:"chipbtn",style:"background:var(--accent);color:#fff",onclick:()=>{$("edDlg").close();setTimeout(()=>afterMeetSheet({name:t.client,leadId:cl&&cl.id,tasks:t.st==="hotovo"?"":t.text,due:t.due||""}),340)}},"Poslat shrnutí e-mailem"):null),
     el("div",{class:"group"},del)]);
 }
+
+/* ---------- karta klienta: úkoly ----------
+   Místo dřívějšího pole „Další krok“ má karta klienta seznam jeho otevřených úkolů úplně stejně jako záložka Úkoly
+   (klepnutím text, deadline s časem, hotovo, smazat) a tlačítko „Přidat úkol“ s výběrem termínu. Text a termín úkolu se dál
+   propisují do dalšího kroku leadu, takže „Chybí další krok“, Dnes i kalendář fungují jako dřív.
+   Nový (ještě neuložený) lead má rovnou pole pro první úkol a termín. */
+let newLeadTask=null;
+function renderLeadTasks(){const box=$("lTasks");if(!box)return;
+  const l=typeof editing!=="undefined"&&editing?(leads.find(x=>x.id===editing.id)||editing):null;
+  if(!l){
+    const text=el("textarea",{placeholder:"Co je potřeba udělat? (volitelné)","aria-label":"Úkol",rows:"1"});autoH(text);
+    const dP=dlPick({due:"",time:"",clear:true});newLeadTask={text,dP};
+    box.replaceChildren(el("div",{class:"frow col"},el("label",{},"Úkol"),text),dP.row,dP.pan);return}
+  newLeadTask=null;
+  const mine=asAllTasks().filter(t=>t.st!=="hotovo"&&(t.leadId===l.id||t.rid==="auto_"+l.id||(!t.leadId&&t.client&&sameName(t.client,l.name)))).sort(asSortT),
+    rows=mine.map(t=>asTaskRow(t,true)),stp=String(l.nextStep||"").trim();
+  /* krok u leadu, ze kterého úkol nevznikl (sdílený obchod, lead mimo pipeline): řádek, který se klepnutím změní na úkol */
+  if(!mine.length&&stp&&!LT_SKIP.test(stp)){
+    const s=dueState(l),tag=l.nextDate?{txt:s==="late"?"Po termínu "+fmtDate(l.nextDate):s==="today"?"Dnes":fmtDate(l.nextDate),cls:s==="late"?"late":s==="today"?"today":""}:null;
+    rows.push(el("button",{type:"button",class:"row row-btn tkrow",onclick:()=>asNewTask({client:l.name,leadId:l.id,text:stp,due:l.nextDate||""})},
+      el("span",{class:"main"},el("div",{class:"t"},stp)),tag?el("span",{class:"tdtag "+tag.cls},tag.txt):null,chev()))}
+  if(!rows.length)rows.push(el("p",{class:"hint",style:"padding:12px 16px;margin:0"},"Žádný otevřený úkol."));
+  rows.push(el("button",{type:"button",class:"row row-btn tkadd",onclick:()=>asNewTask({client:l.name,leadId:l.id})},
+    el("span",{class:"main"},el("div",{class:"t",style:"color:var(--accent)"},"+ Přidat úkol"))));
+  box.replaceChildren(...rows)}
 
 /* ---------- upozornění v aplikaci (jako na iPhonu) + cinknutí ---------- */
 let asAC=null;
@@ -9854,7 +9894,7 @@ function asStart(){
      dokud se nepřipojí, sdílené obchody se ukazují z místní kopie v pipeline a změny se odešlou hned po připojení (Deals.tick) */
   const kick=()=>{if(AsNet.enabled()&&!AsNet.on)AsNet.start()};
   setTimeout(()=>window.requestIdleCallback?requestIdleCallback(kick,{timeout:2000}):kick(),1500);
-  db.collection("mytasks").onSnapshot(snap=>{myTasks=snap.docs.map(d=>({id:d.id,...d.data()}));tasksLoaded=true;scheduleLeadTasks();if(view==="pipe")render();clearTimeout(window._ptT);window._ptT=setTimeout(()=>{try{pushSyncReminders(false,true).catch(()=>{})}catch(e){}},2500)});
+  db.collection("mytasks").onSnapshot(snap=>{myTasks=snap.docs.map(d=>({id:d.id,...d.data()}));tasksLoaded=true;scheduleLeadTasks();if(view==="pipe")render();try{if(editing&&$("dlg").open)renderLeadTasks()}catch(e){}clearTimeout(window._ptT);window._ptT=setTimeout(()=>{try{pushSyncReminders(false,true).catch(()=>{})}catch(e){}},2500)});
   setInterval(kick,5000);
   $("addTask").onclick=()=>asNewTask();
 }
@@ -10124,7 +10164,7 @@ const Deals=(()=>{
     panel(l)}
   async function saveShared(){
     const now=isoNow();
-    try{await db.doc("leads/"+editing.id).update({phone:$("f_phone").value.trim(),email:$("f_email").value.trim(),nextStep:$("f_next").value.trim(),nextDate:$("f_date").value||null,note:$("f_note").value.trim(),updatedAt:now});$("dlg").close();toast("Uloženo")}
+    try{await db.doc("leads/"+editing.id).update({phone:$("f_phone").value.trim(),email:$("f_email").value.trim(),note:$("f_note").value.trim(),updatedAt:now});$("dlg").close();toast("Uloženo")}
     catch(e){showErr(e)}}
 
   /* ---------- karta v pipeline ---------- */

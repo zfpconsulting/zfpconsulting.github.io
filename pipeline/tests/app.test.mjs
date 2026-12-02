@@ -392,6 +392,58 @@ export default {
     await ctx.close();
   },
 
+  async "karta klienta: úkoly (jako v záložce Úkoly) místo dalšího kroku, přidání úkolu s termínem, nový lead"(env) {
+    const tmr = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+    const store = { ...STORE,
+      "leads/a": { name: "Petra Černá", stage: "kontaktovan", phone: "777 101 201", nextStep: "Zavolat kvůli schůzce", nextDate: tmr, items: [], _u: 1 },
+      "leads/b": { name: "Karel Dvořák", stage: "novy", phone: "777 102 202", items: [], _u: 1 } };
+    const { ctx, page, errors } = await openApp(env, { store, width: 1200 });
+    await page.waitForTimeout(2500);   /* auto-úkol z dalšího kroku */
+    await page.evaluate(() => openEdit(leads.find(l => l.id === "a"))); await page.waitForTimeout(400);
+    eq(await page.evaluate(() => [!!$("f_next"), !!$("f_date"), !!$("quickDates"), document.querySelector(".lnext .sechead").textContent]), [false, false, false, "Úkoly"], "pole Další krok nahrazeno sekcí Úkoly");
+    const rows = () => page.evaluate(() => [...$("lTasks").children].map(r => r.innerText.replace(/\s+/g, " ").trim()));
+    let r = await rows();
+    assert(r.length === 2 && r[0].includes("Zavolat kvůli schůzce") && r[1].includes("Přidat úkol"), "úkol klienta + Přidat úkol: " + r.join(" | "));
+    /* přidat úkol s termínem (minikalendář → den → čas) */
+    await page.click("#lTasks .tkadd"); await page.waitForSelector("#edDlg[open]");
+    assert(await page.evaluate(() => $("edDlg").innerText.includes("Petra Černá")), "klient předvyplněn");
+    await page.fill("#edDlg textarea", "Poslat nabídku");
+    await page.click("#edDlg .dlbtn"); await page.waitForSelector("#edDlg .dlgrid");
+    /* nejbližší termín vyhrává (max. jeden úkol na klienta): vybírám zítřek = stejný den jako stávající úkol, takže se uloží i čas */
+    await page.evaluate(() => { const b = [...document.querySelectorAll("#edDlg .dlgrid button:not([disabled])")].filter(x => !x.classList.contains("today"))[0]; b.click() });
+    await page.click('#edDlg .dltimes button:not([disabled])'); await page.waitForTimeout(200);
+    await page.click("#edClose"); await page.waitForTimeout(1200);
+    const st = await page.evaluate(() => ({ open: myTasks.filter(t => !t.done && !t.hidden && t.leadId === "a" || t.id === "auto_a" && !t.done), lead: leads.find(l => l.id === "a") }));
+    eq(st.open.length, 1, "pořád jeden otevřený úkol na klienta");
+    assert(st.open[0].text.includes("Zavolat kvůli schůzce") && st.open[0].text.includes("Poslat nabídku"), "sloučeno: " + st.open[0].text);
+    assert(st.open[0].due && st.open[0].dueTime, "deadline s časem: " + JSON.stringify(st.open[0]));
+    assert(st.lead.nextStep.includes("Poslat nabídku") && st.lead.nextDate === st.open[0].due, "text i termín se propsaly do dalšího kroku leadu: " + JSON.stringify([st.lead.nextStep, st.lead.nextDate]));
+    r = await rows(); assert(r.length === 2 && r[0].includes("Poslat nabídku"), "seznam na kartě se obnovil: " + r.join(" | "));
+    /* úkol z karty jde otevřít (termín, hotovo) a odškrtnout */
+    await page.click("#lTasks .tkrow"); await page.waitForSelector("#edDlg[open] .dlbtn");
+    assert(await page.evaluate(() => $("edTitle").textContent === "Můj úkol"), "klepnutí otevře úkol");
+    await page.click("#edDlg .chipbtn.ok"); await page.waitForTimeout(1200);
+    r = await rows(); assert(r.length === 2 && r[0].includes("Žádný otevřený úkol"), "po Hotovo prázdno: " + r.join(" | "));
+    eq(await page.evaluate(() => [leads.find(l => l.id === "a").nextStep, leads.find(l => l.id === "a").nextDate]), ["", null], "hotovo → lead čeká na nový krok");
+    /* nezvedl → další pokus zítra rovnou do úkolu */
+    await page.click("#callNo"); await page.waitForTimeout(1800);
+    const cn = await page.evaluate(() => leads.find(l => l.id === "a")); assert(cn.nextStep === "Zavolat znovu" && cn.nextDate > new Date().toISOString().slice(0, 10), "Nezvedl → Zavolat znovu: " + JSON.stringify([cn.nextStep, cn.nextDate]));
+    await closeDialogs(page); await page.waitForTimeout(700);
+    /* nový lead: krok a termín rovnou ve formuláři */
+    await page.evaluate(() => openEdit(null)); await page.waitForTimeout(300);
+    assert(await page.evaluate(() => !!$("lTasks").querySelector("textarea") && !!$("lTasks").querySelector(".dlbtn") && !$("lTasks").querySelector(".tkadd")), "nový lead má pole úkolu a termínu");
+    await page.fill("#f_name", "Nový Lead"); await page.fill("#lTasks textarea", "Zavolat zítra");
+    await page.click("#lTasks .dlbtn"); await page.waitForSelector("#lTasks .dlgrid");
+    await page.evaluate(() => [...document.querySelectorAll("#lTasks .dlgrid button:not([disabled])")].filter(x => !x.classList.contains("today"))[0].click());
+    await page.click('#lTasks .dltimes button:not([disabled])'); await page.waitForTimeout(200);
+    await page.click("#saveBtn"); await page.waitForTimeout(1800);
+    const nlead = await page.evaluate(() => { const l = leads.find(x => x.name === "Nový Lead"); return { l, t: l && myTasks.filter(t => t.leadId === l.id) } });
+    assert(nlead.l && nlead.l.nextStep === "Zavolat zítra" && nlead.l.nextDate, "nový lead má krok a termín: " + JSON.stringify(nlead.l));
+    eq(nlead.t.length, 1, "nový lead = jeden úkol"); assert(nlead.t[0].dueTime && nlead.t[0].due === nlead.l.nextDate, "úkol s časem: " + JSON.stringify(nlead.t[0]));
+    eq(errors, [], "bez chyb");
+    await ctx.close();
+  },
+
   async "hlavička: + podle záložky, ikona synchronizace otevře Nastavení i odhlášeně, hledání jen v Pipeline; Akvizice"(env) {
     const { ctx, page, errors } = await openApp(env, { store: STORE, width: 1200 });
     const st = () => page.evaluate(() => [$("addBtn").hidden ? "" : $("addBtn").title, $("searchBox").hidden]);
