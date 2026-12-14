@@ -5378,6 +5378,69 @@ function autoSlide(){
    <div class="au-rise" style="--d:9.2s;position:absolute;left:852px;top:626px;width:640px;font-size:19px;line-height:1.4;color:#b4b4b4">průměrné pojistné na jednu smlouvu životního pojištění (včetně investičních), zhruba 12&nbsp;100&nbsp;Kč ročně</div>
    <div class="au-rise" style="--d:9.6s;position:absolute;left:852px;top:706px;width:640px;font-size:23px;font-weight:700;line-height:1.35">Invalidní důchod dnes pobírá <span class="o">419&nbsp;tisíc</span> lidí.</div>
    <div class="foot">Zdroje: Suri (průměr smluv sjednaných 2025–26), Cebia, Česká asociace pojišťoven (2025), ČSSZ (03/2026). Jsou to průměry, vaše pojistné se liší.</div>`}}
+/* JAK FUNGUJE POJIŠTĚNÍ INVALIDITY (5 kliků): dnes → propad při invaliditě → pojistka vyplatí balík → balík v rentiérském portfoliu se rozpouští v měsíční rentě → renta dorovná příjem.
+   Čísla z plánu: pojistná částka invalidity III. st. (k.invAll[2].pcDop, po vlastních částkách), invalidní důchod a pasivní příjmy, cíl dorovnání (výdaje s plánem / celkový příjem).
+   Renta = pojistná částka rozložená na dobu krytí (k.roky) při reálném výnosu renty z Nastavení (renta_r, výchozí 4,5 %); nominálně + inflace (výchozí 3 % → 7,5 %). */
+function ziFrames(k,p,R){
+  const S=R.S||{},r=+S.renta_r||0.045,inf=S.inflace!=null?+S.inflace:0.03,iv=k.invAll[2],pc=Math.round(iv.pcDop||0),roky=Math.max(1,k.roky||0),fac=FPE.pvAnn(1,roky,r);
+  if(!(pc>0)||!(fac>0))return [];
+  const renta=Math.round(pc/fac/100)*100,cil=Math.round(k.cil),normal=Math.round(k.normal),prijInv=Math.round(iv.prijem),duch=Math.round(iv.duch),pas=Math.max(0,prijInv-duch),gap=Math.max(0,cil-prijInv),poj=prijInv+renta;
+  const rok0=new Date().getFullYear(),rok=k.konecInv?new Date(k.konecInv).getFullYear():rok0+Math.round(roky),vfp=k.cilTyp!=="prijem";
+  const pct=v=>(Math.round(v*1000)/10).toLocaleString("cs-CZ"),nomS=pct(r+inf),realS=pct(r),infS=pct(inf);
+  const jm=R.katastrofy.length>1?" – "+esc(p.jmeno):"",cilNm=vfp?"výdaje vč. finančního plánu":"dnešní příjem";
+  /* levý graf: měsíční příjem ve třech sloupcích */
+  const BASE=742,HH=268,mx=Math.max(normal,cil,poj,1)*1.1,h=v=>Math.max(0,Math.round(HH*v/mx)),CX=[238,430,622],BW=124,cilY=BASE-h(cil);
+  const SC="#8a8a8a",PAS="#cfcfcf",OR="#F37520";
+  /* pravý graf: kapitál v rentiérském portfoliu (v dnešních penězích) – měsíčně výnos, pak výběr renty */
+  const CL=872,CT=478,CW=600,CH=230,q=Math.pow(1+r,1/12)-1,N=Math.max(12,Math.round(roky*12));
+  let B=pc;const pts=[[0,pc]];for(let m=1;m<=N;m++){B=Math.max(0,B*(1+q)-renta);if(m%3===0||m===N)pts.push([m,B])}
+  const px=m=>Math.round(CW*m/N*10)/10,py=v=>Math.round((CH-CH*v/pc)*10)/10;
+  const line=pts.map(([m,v],i)=>(i?"L":"M")+px(m)+" "+py(v)).join(""),area=line+`L${CW} ${CH}L0 ${CH}Z`;
+  const L=["dnes","invalidita","plnění","renta","výsledek"];
+  const say=[
+    `Dnes vyděláváte <b>${kc(normal)}</b> měsíčně. ${vfp?"Na výdaje a spoření z plánu":"Na celý dnešní životní standard"} potřebujete <b>${kc(cil)}</b>.`,
+    `Přijde invalidita III. stupně a práce skončí. Stát pošle invalidní důchod <b>${kc(duch)}</b>${pas>0?` a zůstanou pasivní příjmy ${kc(pas)}`:""}. <b style="color:#E07A35">Chybí ${kc(gap)} měsíčně.</b>`,
+    `Tady nastoupí pojistka. Pojišťovna vám vyplatí <b class="o">${kc(pc)}</b> najednou, jeden velký balík peněz.`,
+    `Balík dáme do rentiérského portfolia, počítáme s výnosem ≈${NB}${nomS}${NB}% ročně (po inflaci ${realS}${NB}%). Každý měsíc si z něj ukrojíte <b class="o">${kc(renta)}</b>, až do roku ${rok}.`,
+    `Invalidní důchod + renta z pojistky = <b>${kc(poj)}</b> měsíčně. <b class="grn">Výdaje pokryté, plán jede dál.</b>`];
+  const card=(x,y,w,hh,extra)=>`<div class="card" style="left:${x}px;top:${y}px;width:${w}px;height:${hh}px;${extra||""}"></div>`;
+  return [0,1,2,3,4].map(fr=>{
+    const c1=fr>=1,c2=fr>=4,rc=fr>=2,cv=fr>=3;
+    const bar=(key,x,y0,v,col,on,txt,tc)=>{const hh=on?h(v):0;return `<div class="k" data-k="${key}" style="position:absolute;left:${x-BW/2}px;top:${y0-hh}px;width:${BW}px;height:${hh}px;background:${col};border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;color:${tc||"#161616"};white-space:nowrap">${on&&hh>34&&txt?txt:""}</div>`};
+    /* sloupec Invalidita / S pojistkou: invalidní důchod (stát) + pasivní příjmy (+ renta) */
+    const stack=(i,on,withR)=>{const x=CX[i],yD=BASE,yP=BASE-(on?h(duch):0),yR=yP-(on?h(pas):0);
+      return bar("d"+i,x,yD,duch,SC,on,"stát","#fff")+bar("p"+i,x,yP,pas,PAS,on&&pas>0,"pasivní")+(withR?bar("r"+i,x,yR,renta,OR,on,"+"+NB+kc(renta)):"")};
+    const gapTop=cilY,gapH=c1?Math.max(0,BASE-h(prijInv)-cilY):0;
+    const colLbl=(i,t,v,on)=>`<div class="k" data-k="cl${i}" style="position:absolute;left:${CX[i]-95}px;top:${BASE+12}px;width:190px;text-align:center;opacity:${on?1:0}"><div style="font-size:18px;font-weight:900">${t}</div><div class="mut" style="font-size:15px;margin-top:2px">${kc(v)}</div></div>`;
+    return {g:"zi",lbl:"Jak funguje pojištění: "+L[fr],h:chrome("Jak funguje pojištění invalidity","Co se stane s penězi, když přijde invalidita"+jm)+
+      card(80,170,500,170,"border-top:5px solid "+OR)+
+      `<div style="position:absolute;left:112px;top:194px"><span class="pill" style="background:${OR}">PŘIPOJIŠTĚNÍ INVALIDITY</span></div>
+      <div style="position:absolute;left:112px;top:232px;font-size:50px;font-weight:900;color:${OR}">${kc(pc)}</div>
+      <div style="position:absolute;left:112px;top:298px;width:450px;font-size:15px;color:#b4b4b4">vyplatí se najednou, když přijde invalidita III. stupně</div>
+      <div class="k" data-k="stp" style="position:absolute;left:620px;top:182px;font-size:15px;font-weight:900;letter-spacing:1px;color:${OR}">KROK ${fr+1} / 5</div>
+      <div class="k" data-k="say" style="position:absolute;left:620px;top:210px;width:900px;font-size:27px;line-height:1.38">${say[fr]}</div>`+
+      card(80,370,700,450)+
+      `<div style="position:absolute;left:112px;top:390px;font-size:20px;font-weight:900">Měsíční příjem</div>
+      <div style="position:absolute;left:112px;top:420px;font-size:14px;color:#b4b4b4;white-space:nowrap"><span style="display:inline-block;width:26px;border-top:3px dashed #efefef;margin:0 8px 4px 0"></span>${cilNm} ${kc(cil)}</div>
+      <div style="position:absolute;left:112px;top:${BASE}px;width:636px;height:2px;background:#3a3a3a"></div>
+      ${bar("b0",CX[0],BASE,normal,"#6b6b6b",true,"příjem","#fff")}${stack(1,c1,false)}${stack(2,c2,true)}
+      <div class="k" data-k="gp" style="position:absolute;left:${CX[1]-BW/2}px;top:${gapTop}px;width:${BW}px;height:${gapH}px;box-sizing:border-box;border:${gapH>0?"2px dashed #B85310":"0"};background:rgba(184,83,16,.16);border-radius:6px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:16px;line-height:1.2;font-weight:900;color:#E07A35;overflow:hidden">${gapH>44?`chybí<br>${kc(gap)}`:""}</div>
+      <div class="k" data-k="ok" style="position:absolute;left:${CX[2]-BW/2}px;top:${cilY-34}px;width:${BW}px;text-align:center;font-size:22px;font-weight:900;opacity:${c2?1:0}"><span class="grn">✓</span></div>
+      <div class="k" data-k="cline" style="position:absolute;left:112px;top:${cilY-1}px;width:636px;height:0;border-top:3px dashed #efefef;opacity:.85"></div>
+      ${colLbl(0,"Dnes",normal,true)}${colLbl(1,"Invalidita",prijInv,c1)}${colLbl(2,"S pojistkou",poj,c2)}`+
+      `<div class="card k" data-k="rcard" style="left:820px;top:370px;width:700px;height:450px;opacity:${rc?1:0}"></div>
+      <div class="k" data-k="rt" style="position:absolute;left:852px;top:390px;font-size:20px;font-weight:900;opacity:${rc?1:0}">Co se stane s penězi z pojistky</div>
+      <div class="k" data-k="rsub" style="position:absolute;left:852px;top:420px;font-size:14px;color:#b4b4b4;opacity:${rc?1:0}">rentiérské portfolio${cv?` · výnos ≈${NB}${nomS}${NB}% ročně, po inflaci ${realS}${NB}%`:""} · v dnešních penězích</div>
+      <div class="k" data-k="cv" style="position:absolute;left:${CL}px;top:${CT}px;width:${cv?CW:0}px;height:${CH}px;overflow:hidden"><svg width="${CW}" height="${CH}" viewBox="0 0 ${CW} ${CH}" xmlns="http://www.w3.org/2000/svg"><path d="${area}" fill="${OR}" fill-opacity=".22"/><path d="${line}" fill="none" stroke="${OR}" stroke-width="3.5" stroke-linejoin="round"/></svg></div>
+      <div class="k" data-k="lump" style="position:absolute;left:${CL}px;top:${rc?CT:CT+CH}px;width:30px;height:${rc?CH:0}px;background:${OR};border-radius:5px 5px 0 0"></div>
+      <div class="k" data-k="lumpt" style="position:absolute;left:${CL}px;top:${CT-36}px;font-size:20px;font-weight:900;color:${OR};opacity:${rc?1:0};white-space:nowrap">vyplaceno ${kc(pc)}</div>
+      <div class="k" data-k="wd" style="position:absolute;left:${CL+52}px;top:${CT+Math.round(CH*.42)}px;font-size:19px;font-weight:900;color:${OR};opacity:${cv?1:0};white-space:nowrap">−${NB}${kc(renta)} každý měsíc<div style="font-size:14px;font-weight:400;color:#b4b4b4;margin-top:2px">doplňuje váš příjem</div></div>
+      <div class="k" data-k="ax" style="position:absolute;left:${CL}px;top:${CT+CH}px;width:${CW}px;height:2px;background:#3a3a3a;opacity:${rc?1:0}"></div>
+      <div class="k" data-k="y0" style="position:absolute;left:${CL}px;top:${CT+CH+10}px;font-size:15px;color:#b4b4b4;opacity:${rc?1:0}">dnes</div>
+      <div class="k" data-k="y1" style="position:absolute;left:${CL+CW-260}px;top:${CT+CH+10}px;width:260px;text-align:right;font-size:15px;color:#b4b4b4;opacity:${cv?1:0}">${rok} · balík vyčerpaný</div>
+      <div class="k" data-k="rnote" style="position:absolute;left:852px;top:${CT+CH+48}px;width:640px;font-size:15px;color:#b4b4b4;opacity:${c2?1:0}">Renta jde z balíku každý měsíc rovnou do sloupce <b class="o">S pojistkou</b> vlevo.</div>
+      <div class="foot">Pojistná částka invalidity III. stupně podle návrhu. Renta = pojistná částka rozložená na ${fmt(Math.round(roky))} let (do ${rok}) při reálném výnosu ${realS} % ročně (nominálně ≈ ${nomS} % při inflaci ${infS} %), částky v dnešních penězích. Výnos není zaručený – je to dlouhodobý předpoklad, skutečný se bude lišit. ${vfp?"Cíl: výdaje včetně spoření z finančního plánu.":"Cíl: dnešní celkový příjem."}</div>`}});
+}
 function buildFrames(I,R){
   const NOINS=!!((I.nastaveni||{}).bez_pojisteni);
   const F=[];const K=R.persons[0];const doPlanu=R.pozice.reduce((x,p)=>x+p.jednor,0);const ttl=(K.titul?K.titul+" ":"");
@@ -5720,6 +5783,8 @@ function buildFrames(I,R){
        <div class="mut" style="font-size:14px;margin-top:10px">Léčení úrazu</div><div style="font-size:22px;font-weight:900">${fmt(d.dou)} Kč/den</div>
        ${R.pojOs&&R.pojOs.deti[i]!=null?`<div class="mut" style="font-size:14px;margin-top:14px">Pojistné · ${pojInfo(R.nn).n}</div><div style="font-size:22px;font-weight:900" class="o">${kc(R.pojOs.deti[i])} / měs</div>`:""}${al.length?`<div class="mut" style="font-size:12.5px;line-height:1.2;margin-top:8px;display:grid;grid-template-columns:repeat(${al.length===1?1:Math.min(altCol,al.length)},max-content);justify-content:space-between;align-items:center;gap:7px 10px">${al.map(x=>`<span data-alt="1" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span style="flex:none;width:40px;height:24px;border-radius:5px;background:#fff;display:inline-flex;align-items:center;justify-content:center;overflow:hidden"><img src="${pojInfo(x.A).logo()}" alt="${pojInfo(x.A).alt}" style="max-width:34px;max-height:18px;width:auto;height:auto;object-fit:contain"></span>${al.length===1?pojInfo(x.A).n+": ":""}${kc(x.c)} / měs</span>`).join("")}</div>`:""}</div></div>`}).join("")+`</div>`+
      `<div class="foot">Progrese 10×: při těžkém trvalém poškození se pojistné plnění násobí až desetkrát. Závažná onemocnění: rakovina, cukrovka 1. typu, meningitida a další dle podmínek pojišťovny.</div>`,lbl:"Pojištění dětí"})}
+  /* jak funguje pojištění invalidity – za pojištěním dětí (bez dětí za „Proč pojištění, když platím sociální?“); jednou, u první osoby s invaliditou */
+  if(!NOINS){const zi=R.katastrofy.findIndex(k=>k&&k.invAll&&k.invAll[2]&&k.invAll[2].pcDop>0);if(zi>=0)F.push(...ziFrames(R.katastrofy[zi],R.persons[zi]||R.persons[0],R))}
   if(!NOINS)F.push(...planFrames(true,"p2"));
   // realokace – struktura aktiv: nyní → nově (2 snímky, animovaný přechod)
   const st=R.struktura,cols3=["#F37520","#FFB27A","#8a8a8a"],nm3=["Akcie","Dluhopisy","Peníze"];
@@ -6056,7 +6121,7 @@ function computeOdd(I0,raw){const Rh=computeR(I0);R=Rh;hypoCheck(Rh,inp());const
   const per=re=>RP.flatMap((o,i)=>o.F.filter(f=>re.test(f.g)).map(f=>tag(f,o,i)));
   const sh=re=>Fh.filter(f=>re.test(f.g));
   /* pořadí jako u společného plánu: hypotéka → plán bez pojištění → katastrofy a pojištění (oba) → plán s pojištěním, realokace, osa… → strategie → realizace */
-  const F=[...sh(/^(t|h)$/),...sh(/^hy$/),...sh(/^a$/),...per(/^p$/),...sh(/^au$/),...sh(/^(kat|zp|soc)\d|^deti$/),
+  const F=[...sh(/^(t|h)$/),...sh(/^hy$/),...sh(/^a$/),...per(/^p$/),...sh(/^au$/),...sh(/^(kat|zp|soc)\d|^deti$|^zi$/),
     ...RP.flatMap((o,i)=>o.F.filter(f=>/^(p2|st|tx|to|r2|pf|tl|gr|cft)$/.test(f.g)).map(f=>tag(f,o,i))),...sh(/^s$/),...per(/^z$/),...sh(/^e$/)];
   Rh.flags=Rh.flags.filter(f=>/^(NN|Kooperativa):|PN není nutné|^Úmrtí:|krytí smrti|pojistné|⚠/.test(f)).concat(RP.flatMap(o=>o.R.flags));
   Rh.odd=RP;return {R:Rh,F}}
@@ -6283,6 +6348,12 @@ function scrFor(i){const f=FR[i];if(!f)return null;const D=scrData(),g=String(f.
   if(g==="deti")return {c:"Pojištění dětí krátce a standardně. Neřešíme příjem, řešíme vážný úraz a nemoc.",
     s:["U dětí nepojišťujeme příjem, ten nemají. Pojišťujeme vážný úraz a vážnou nemoc.","<b>Kdyby se dítěti stalo něco vážného, jeden z vás zůstane doma a přijde o výdělek.</b> Tohle pokryje léčbu, rehabilitace a úpravy bydlení."],
     q:"Dává to smysl?",t:"U dětí se nehádej o detaily. Většina rodičů tady řekne ano sama."};
+  if(g==="zi"){const SS=(typeof R!=="undefined"&&R&&R.S)||{},rr=+SS.renta_r||.045,ii=SS.inflace!=null?+SS.inflace:.03,pp=v=>(Math.round(v*1000)/10).toLocaleString("cs-CZ");
+    return [{c:"Vysvětlit princip jednoduše: pojistka nevyplácí měsíčně, vyplatí jeden balík a ten se postupně rozpouští.",s:["Ukážu vám, jak to pojištění vlastně funguje. Je to jednodušší, než to zní.","<b>Dnes vyděláváte tolik a tolik potřebujete.</b> Ukaž sloupec a přerušovanou čáru."],q:"Sedí vám ta čísla?",t:"Nepředbíhej. Jedno číslo na jeden klik."},
+     {c:"Ukázat propad příjmu při invaliditě.",s:["Teď si představte, že přijde invalidita třetího stupně. Práce skončí.","<b>Stát pošle invalidní důchod, ale každý měsíc chybí tolik.</b> Ukaž oranžový přerušovaný rámeček."],q:"Z čeho byste tohle každý měsíc doplácel(a)?",t:"Nech chvíli ticho. Ta díra musí zapůsobit dřív, než ukážeš řešení."},
+     {c:"Pojistka = jeden velký balík peněz.",s:["Tady nastoupí pojistka.","<b>Pojišťovna vám vyplatí pojistnou částku najednou.</b> Žádné měsíční dávky, celý balík peněz, se kterým můžete naložit, jak chcete."],q:"",t:"Řekni to číslo nahlas a pomalu."},
+     {c:"Balík se zainvestuje a rozpouští se v měsíční rentě.",s:[`Ty peníze nenecháme ležet na účtu. Dáme je do rentiérského portfolia, se kterým dlouhodobě počítáme na zhruba ${pp(rr+ii)} % ročně, po inflaci ${pp(rr)} %.`,"<b>Každý měsíc si z něj ukrojíte rentu</b>, a to až do roku na grafu. Pak je balík vyčerpaný a nastupuje důchod nebo renta z plánu."],q:"Dává vám to smysl?",t:"Říkej „počítáme s“, ne „vydělá“. Výnos není zaručený, je to dlouhodobý předpoklad."},
+     {c:"Uzavřít: příjem je zpátky, plán jede dál.",s:["<b>Invalidní důchod plus renta z pojistky a jste zpátky na tom, co potřebujete.</b>","Cíle, spoření i rodina jedou dál, i když vy pracovat nemůžete."],q:"Chcete to mít takhle zajištěné?",t:"Přirozený moment na mikrosouhlas. Polož otázku a mlč."}][Math.min(4,grp-1)]}
   if(g==="p2")return grp===1?{c:"Ukázat, že plán i s ochranou pořád funguje.",s:["Teď stejný plán, ale už s ochranou.","<b>Pořád dosáhnete na své cíle a navíc je máte chráněné.</b>"],q:"Sedí vám to takhle?",t:"Jestli plán s pojištěním dosahuje míň, řekni to dřív, než se klient zeptá."}
     :{c:"Rychle projet kroky plánu s pojištěním.",s:["Ukazuj krok po kroku, jedna věta na krok."],q:"Sedí?",t:"Tady už nic nevysvětluj znovu, klient to zná. Zrychli."};
   if(g==="st")return {c:"Ukázat, kde peníze leží dnes a kde budou. Peníze na účtu ztrácí hodnotu.",
