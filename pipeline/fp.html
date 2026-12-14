@@ -5177,133 +5177,205 @@ function cfFrames(I,R){
    Čísla jsou veřejné průměry (Suri 2025–26, Cebia, ČAP 2025, ČSSZ 03/2026) – ne doporučení; při změně je třeba aktualizovat i skript (scrFor, g==="au"). */
 function autoSlide(){
   /* 4 kliky: ① nehoda auta (animace) ② čísla k autu ③ infarkt → invalidita (animace) ④ čísla k příjmu.
-     Styl: bílé obrysy, oheň oranžový obrys, srdce červené. Animace běží jen ve snímku „play“ (třída au-play) – spustí se klikem na ten krok.
-     Výchozí (neanimovaný) stav každé scény = konečný stav → náhledy, tisk a PPTX ukážou výsledek.
-     Postava je kloubová: každý kloub je <g class="jt"> otočený kolem vlastního počátku (transform-box:view-box, viewBox začíná v 0 0). */
-  const W="#efefef",WB="#a9a9a9",O="#F37520",RD="#e5383b",BG="#202020",GR="#8f8f8f";
+     Styl: bílé obrysy, oheň oranžový obrys, srdce červené. Animace běží jen ve snímku „play“ (třída au-play), tj. až po kliku na ten krok.
+     Výchozí (neanimovaný) stav scény = konečný stav → náhledy, tisk i PPTX ukážou výsledek.
+     Postavy: kloubová hierarchie <g class="jt"> (rotace kolem vlastního počátku – transform-box:view-box, viewBox od 0 0).
+     Obrysová silueta = 2 průchody téže hierarchie: bílý tlustý tah, pak tmavý tenčí tah (vrstvy zadní končetiny / tělo / přední paže). */
+  const W="#efefef",O="#F37520",RD="#e5383b",BG="#202020",GR="#8f8f8f";
   const r1=v=>Math.round(v*10)/10;
   const ln=(w,c)=>`stroke="${c||W}" stroke-width="${w||3.5}" stroke-linecap="round" stroke-linejoin="round"`;
-  const DR=`pathLength="1" stroke-dasharray="1 2"`;          /* „kreslení čarou“: stroke-dashoffset 1 → 0 */
+  const DR=`pathLength="1" stroke-dasharray="1 2"`;
   const dw=(d,t)=>`class="au-dw" style="--d:${d}s;--t:${t}s"`;
-  /* ================= AUTO ================= */
+  const pc=(t,D)=>(Math.max(0,Math.min(100,t/D*100))).toFixed(2)+"%";
+  /* ======================= AUTO ======================= */
+  const TH=2.05;                                   /* čas nárazu */
   const BODY_A="M308 246H318A27 27 0 0 1 372 246H473A27 27 0 0 1 527 246H540Q552 246 552 234V222Q552 212 542 209L512 200Q500 198 492 194L462 166Q456 160 446 160H392Q378 160 368 168L336 194Q330 198 318 200Q302 202 300 214V236Q300 246 308 246Z";
-  const BODY_B="M308 246H318A27 27 0 0 1 372 246H473A27 27 0 0 1 527 246H534L543 252L547 243L541 233L548 223L541 215L546 205L534 199L526 184L515 196L492 194L462 166Q456 160 446 160H392Q378 160 368 168L336 194Q330 198 318 200Q302 202 300 214V236Q300 246 308 246Z";
+  const BODY_B="M308 246H318A27 27 0 0 1 372 246H473A27 27 0 0 1 527 246H533L538 240L546 242L541 232L548 223L541 215L546 205L534 199L526 183L515 196L492 194L462 166Q456 160 446 160H392Q378 160 368 168L336 194Q330 198 318 200Q302 202 300 214V236Q300 246 308 246Z";
   const wheel=cx=>{const sp=[0,72,144,216,288].map(a=>{const c=Math.cos(a*Math.PI/180),s=Math.sin(a*Math.PI/180);return `M${r1(cx+4.5*c)} ${r1(248+4.5*s)}L${r1(cx+12.5*c)} ${r1(248+12.5*s)}`}).join("");
-    return `<circle cx="${cx}" cy="248" r="22" fill="${BG}" ${ln()}/><g class="au-spin"><circle cx="${cx}" cy="248" r="14" fill="none" ${ln(2.2)}/><path d="${sp}" ${ln(2.2)}/></g><circle cx="${cx}" cy="248" r="2.6" fill="${W}"/>`};
+    return `<circle cx="${cx}" cy="248" r="22" fill="${BG}" ${ln()}/><circle cx="${cx}" cy="248" r="18.5" fill="none" ${ln(1.4)} opacity=".35"/><g class="au-spin"><circle cx="${cx}" cy="248" r="14" fill="none" ${ln(2.2)}/><path d="${sp}" ${ln(2.2)}/></g><circle cx="${cx}" cy="248" r="2.6" fill="${W}"/>`};
   const FLo="M0 0C-20 -2 -28 -22 -20 -40C-16 -50 -8 -54 -6 -70C4 -58 2 -48 8 -42C10 -52 16 -56 16 -64C26 -48 30 -30 22 -14C18 -5 10 0 0 0Z";
   const FLi="M0 -5C-10 -7 -12 -19 -6 -29C-4 -23 0 -23 2 -34C10 -25 12 -13 6 -7C4 -5 2 -5 0 -5Z";
-  const flame=(x,y,s,d,k)=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="au-fg" style="--d:${d}s"><g class="au-ff" style="animation-duration:${(.42+k*.07).toFixed(2)}s"><path d="${FLo}" fill="${BG}" stroke="${O}" stroke-width="${r1(3.5/s)}" stroke-linejoin="round"/><path d="${FLi}" fill="none" stroke="${O}" stroke-width="${r1(2.6/s)}" stroke-linejoin="round" ${DR} class="au-dw" style="--d:${(d+.15).toFixed(2)}s;--t:.45s"/></g></g></g>`;
+  const flame=(x,y,s,d,k)=>`<g transform="translate(${x} ${y}) scale(${s})"><g class="au-fg" style="--d:${d}s"><g class="au-fb" style="animation-duration:${(.46+k*.09).toFixed(2)}s;animation-delay:-${(k*.13).toFixed(2)}s"><g class="au-fs" style="animation-duration:${(.71+k*.11).toFixed(2)}s;animation-delay:-${(k*.21).toFixed(2)}s">`+
+    `<path d="${FLo}" fill="${BG}" stroke="${O}" stroke-width="${r1(3.4/s)}" stroke-linejoin="round"/><g class="au-fi" style="animation-duration:${(.33+k*.05).toFixed(2)}s"><path d="${FLi}" fill="none" stroke="${O}" stroke-width="${r1(2.4/s)}" stroke-linejoin="round" ${DR} class="au-dw" style="--d:${(d+.12).toFixed(2)}s;--t:.4s"/></g></g></g></g></g>`;
   const star=(R,r)=>Array.from({length:16},(_,i)=>{const a=-Math.PI/2+i*Math.PI/8,q=i%2?r:R;return r1(q*Math.cos(a))+","+r1(q*Math.sin(a))}).join(" ");
-  const debris=[[34,-54,260,"t"],[58,-30,-200,"l"],[18,-70,300,"t"],[-26,-48,-240,"l"],[70,-46,180,"t"],[44,-80,-320,"l"],[-8,-36,140,"t"]].map(([dx,up,rt,sh],i)=>
-    `<g transform="translate(${548+i%3*2} ${206+i%2*8})"><path class="au-deb" d="${sh==="t"?"M0 0L7 -3L4 5Z":"M0 0L9 2"}" fill="none" ${ln(2.2)} opacity="0" style="--dx:${dx}px;--up:${up}px;--rt:${rt}deg"/></g>`).join("");
-  const carScene=play=>`<svg class="au-s${play?" au-play":""}" width="660" height="310" viewBox="150 52 520 250" xmlns="http://www.w3.org/2000/svg"><g class="au-shk">
-      <line x1="160" y1="270" x2="660" y2="270" ${ln(3)} opacity=".4" ${DR} ${dw(0,.7)}/>
-      <g class="au-tree"><path d="M556 268L559 150M572 268L569 150" fill="none" ${ln()} ${DR} ${dw(.15,.45)}/><path d="M564 196L590 168" fill="none" ${ln(3)} ${DR} ${dw(.45,.3)}/>
-        <path d="M526 152C496 152 494 112 520 106C514 76 550 60 567 76C580 50 622 60 616 94C642 100 642 142 610 148C604 164 542 168 526 152Z" fill="${BG}" ${ln()} ${DR} ${dw(.3,.65)}/></g>
-      <g class="au-drive">${play?`<g opacity=".7" ${ln(2.6)}><line class="au-spd" x1="232" y1="204" x2="286" y2="204" opacity="0"/><line class="au-spd" x1="206" y1="222" x2="288" y2="222" opacity="0" style="animation-delay:.73s"/><line class="au-spd" x1="240" y1="240" x2="290" y2="240" opacity="0" style="animation-delay:.81s"/></g>`:""}<g class="au-bob"><g class="au-car">
-        <path class="au-nose" d="${BODY_A}" fill="${BG}" ${ln()} opacity="0"/>
-        <path class="au-crum" d="${BODY_B}" fill="${BG}" ${ln()}/>
-        <path d="M376 192L396 170Q399 167 404 167H420V192ZM428 192V167H444Q450 167 454 172L472 192Z" fill="none" ${ln(2.6)}/>
-        <path d="M424 198V240" ${ln(2)} opacity=".5"/><path d="M316 222Q430 217 538 222" fill="none" ${ln(2)} opacity=".4"/>
-        <path d="M396 206H408M446 206H458M300 208H307V218H300M468 184L478 182L480 188H470Z" fill="none" ${ln(2.4)}/>
-        <path class="au-nose" d="M534 210Q545 210 550 216H536Z" fill="none" ${ln(2.4)} opacity="0"/>
-        <path d="M466 172L474 180L470 187M474 180L483 183" fill="none" ${ln(1.8)} ${DR} ${play?`class="au-dw" style="--d:2.05s;--t:.25s"`:""}/>
-        ${wheel(345)}${wheel(500)}
-      </g></g>
-      </g>
-      ${play?`<g transform="translate(552 212)"><polygon class="au-burst" points="${star(26,10)}" fill="none" ${ln(3)} opacity="0"/><circle class="au-burst2" r="16" fill="none" ${ln(2.4)} opacity="0"/></g>${debris}`:""}
-      ${flame(507,196,.66,2.4,1)}${flame(526,193,1,2.25,0)}${flame(546,212,.48,2.55,2)}
-      <g fill="none" ${ln(3,GR)}><path class="au-sm" d="M522 118C514 108 530 100 522 90S514 72 522 62" ${DR} opacity=".45" style="--d:${play?2.8:0}s"/><path class="au-sm" d="M540 112C532 102 548 94 540 84S532 66 540 56" ${DR} opacity=".45" style="--d:${play?3.9:-1.2}s"/></g>
-    </g></svg>`;
-  /* ================= ČLOVĚK: infarkt → invalidita ================= */
-  /* EKG: 3 normální stahy, infarkt, fibrilace; časování srdce podle toho, kdy se kreslí R-kmit */
-  const ecg=(()=>{const P=[[60,0]];let x=60;const R=[];
-    for(let b=0;b<3;b++){P.push([x+14,0],[x+18,-5],[x+22,0],[x+28,0],[x+31,4],[x+35,-30]);R.push(P.length-1);P.push([x+39,11],[x+42,0],[x+52,0],[x+58,-8],[x+66,0]);x+=90;P.push([x,0])}
+  const debris=[[34,-54,260,"t"],[58,-30,-200,"l"],[18,-70,300,"t"],[-26,-48,-240,"l"],[70,-46,180,"t"],[44,-80,-320,"l"],[-8,-36,140,"t"],[86,-24,220,"l"]].map(([dx,up,rt,sh],i)=>
+    `<g transform="translate(${548+i%3*2} ${206+i%2*8})"><path class="au-deb" d="${sh==="t"?"M0 0L7 -3L4 5Z":"M0 0L9 2"}" fill="none" ${ln(2.1)} opacity="0" style="--dx:${dx}px;--up:${up}px;--rt:${rt}deg;animation-delay:${(TH+i*.012).toFixed(3)}s"/></g>`).join("");
+  /* listí: konečná poloha na zemi, animace začíná v koruně */
+  const LEAF="M0 0C4 -5 11 -5 14 0C11 5 4 5 0 0ZM0 0H14";
+  const leaves=[[522,540,140,200],[548,566,120,-160],[590,600,135,240],[612,622,110,-210],[536,520,128,180],[628,615,140,-260]].map(([x,sx,sy,rt],i)=>[x,265,sx-x,sy-265,rt]).map(([x,y,dx,dy,rt],i)=>
+    `<g transform="translate(${x} ${y})"><path class="au-leaf" d="${LEAF}" fill="none" ${ln(1.8)} style="--dx:${dx}px;--dy:${dy}px;--rt:${rt}deg;animation-delay:${(TH+.08+i*.13).toFixed(2)}s"/></g>`).join("");
+  const embers=Array.from({length:8},(_,i)=>`<circle class="au-em" cx="${504+(i*11)%44}" cy="${176-(i%3)*8}" r="${i%3?1.8:2.4}" fill="${O}" opacity="0" style="--dx:${(i%2?1:-1)*(8+i*3)}px;animation-duration:${(1.4+(i%4)*.28).toFixed(2)}s;animation-delay:${(2.7+i*.19).toFixed(2)}s"/>`).join("");
+  const cloud=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><path class="au-cloud" d="M0 0C-14 0 -14 -16 -2 -16C0 -28 18 -30 22 -18C34 -22 40 -6 30 0Z" fill="none" ${ln(2.4/s)} opacity=".28"/></g>`;
+  const carScene=play=>`<svg class="au-s${play?" au-play":""}" width="660" height="310" viewBox="150 52 520 250" xmlns="http://www.w3.org/2000/svg"><g class="au-cam"><g class="au-shk">
+      ${cloud(236,96,1)}${cloud(392,78,.8)}
+      <path d="M160 238Q230 204 300 224T440 214T536 226" fill="none" ${ln(2)} opacity=".22" ${DR} ${dw(.05,.8)}/>
+      <g opacity=".32"><path d="M206 240V226M238 242V232" ${ln(2)}/><circle cx="206" cy="217" r="10" fill="none" ${ln(2)}/><circle cx="238" cy="225" r="7.5" fill="none" ${ln(2)}/></g>
+      <line x1="160" y1="270" x2="662" y2="270" ${ln(3)} opacity=".45" ${DR} ${dw(0,.7)}/><line x1="170" y1="290" x2="650" y2="290" ${ln(3)} stroke-dasharray="26 24" opacity=".16"/>
+      <g fill="none" opacity=".5"><path d="M300 274H345M455 274H500" ${ln(3)} ${DR} ${play?`class="au-dw" style="--d:1.72s;--t:.33s"`:""}/></g>
+      <g class="au-tree">
+        <path d="M556 268C557 230 558 190 559 150M572 268C571 230 570 190 569 150M556 268Q552 270 545 271M572 268Q577 270 585 271" fill="none" ${ln()} ${DR} ${dw(.12,.5)}/>
+        <path d="M567 192L590 166M580 179L588 160M563 246L565 236M566 214L564 205" fill="none" ${ln(2.6)} ${DR} ${dw(.45,.35)}/>
+        <path d="M526 152C496 152 494 112 520 106C514 76 550 60 567 76C580 50 622 60 616 94C642 100 642 142 610 148C604 164 542 168 526 152Z" fill="${BG}" ${ln()} ${DR} ${dw(.28,.7)}/>
+        </g>
+      <g class="au-drive">
+        ${play?`<g opacity="0" class="au-spdg">${[[234,204,286],[204,222,288],[244,240,290]].map(([a,y,b])=>`<line x1="${a}" y1="${y}" x2="${b}" y2="${y}" ${ln(2.6)}/>`).join("")}</g>
+        ${[0,1,2].map(i=>`<circle class="au-puff" cx="296" cy="${242-i*2}" r="${4+i}" fill="none" ${ln(1.8)} opacity="0" style="animation-delay:${(.65+i*.38).toFixed(2)}s"/>`).join("")}`:""}
+        <g class="au-bob"><g class="au-car">
+          <path class="au-nose" d="${BODY_A}" fill="${BG}" ${ln()} opacity="0"/>
+          <path class="au-crum" d="${BODY_B}" fill="${BG}" ${ln()}/>
+          <path d="M376 192L396 170Q399 167 404 167H420V192ZM428 192V167H444Q450 167 454 172L472 192Z" fill="none" ${ln(2.6)}/>
+          <path d="M424 198V240" ${ln(2)} opacity=".5"/><path d="M316 222Q430 217 538 222" fill="none" ${ln(2)} opacity=".4"/>
+          <path d="M396 206H408M446 206H458M300 208H307V218H300M468 184L478 182L480 188H470ZM306 244H298" fill="none" ${ln(2.4)}/>
+          <g class="au-nose" opacity="0"><path d="M534 210Q545 210 550 216H536Z" fill="none" ${ln(2.4)}/><path d="M530 238H551" ${ln(2.4)}/>${play?`<path d="M560 210H586M558 218H592M560 226H582" ${ln(2)} opacity=".45"/>`:""}</g>
+          <path d="M466 172L474 180L470 187M474 180L483 183M474 180L476 170" fill="none" ${ln(1.8)} ${DR} ${play?`class="au-dw" style="--d:${TH+.03}s;--t:.22s"`:""}/>
+          ${wheel(345)}${wheel(500)}
+        </g></g></g>
+      ${play?[[324,262,7],[312,257,9],[333,255,6],[318,250,5]].map(([x,y,r],i)=>`<circle class="au-tsm" cx="${x}" cy="${y}" r="${r}" fill="none" ${ln(1.6)} opacity="0" style="animation-delay:${(1.82+i*.06).toFixed(2)}s"/>`).join(""):""}
+      <g transform="translate(570 266) rotate(7)"><rect class="au-bump" x="-12" y="-3.5" width="24" height="7" rx="3.5" fill="${BG}" ${ln(2.4)}/></g>
+      ${leaves}
+      ${play?`<g transform="translate(552 212)"><polygon class="au-burst" points="${star(28,10)}" fill="none" ${ln(3)} opacity="0"/><circle class="au-burst2" r="16" fill="none" ${ln(2.4)} opacity="0"/></g>${debris}`:""}
+      ${flame(505,196,.62,TH+.45,1)}${flame(538,199,.78,TH+.55,2)}${flame(523,193,.98,TH+.3,0)}${flame(549,214,.5,TH+.7,3)}
+      ${embers}
+      <g fill="none" ${ln(2.8,GR)}>${[[521,116,play?2.9:0],[539,110,play?3.7:-.8],[507,124,play?4.4:-1.6]].map(([x,y,d])=>`<path class="au-sm" d="M${x} ${y}C${x-8} ${y-10} ${x+8} ${y-18} ${x} ${y-28}S${x-8} ${y-46} ${x} ${y-56}" ${DR} opacity=".45" style="--d:${d}s"/>`).join("")}</g>
+    </g></g></svg>`;
+  /* ======================= ČLOVĚK ======================= */
+  /* EKG: normální stahy → infarkt → fibrilace */
+  const ecg=(()=>{const P=[[80,0]];let x=80;const R=[];
+    for(let b=0;b<3;b++){P.push([x+14,0],[x+18,-5],[x+22,0],[x+28,0],[x+31,4],[x+35,-30]);R.push(P.length-1);P.push([x+39,11],[x+42,0],[x+52,0],[x+58,-8],[x+66,0]);x+=86;P.push([x,0])}
     P.push([x+4,0],[x+8,-38]);const I=P.length-1;P.push([x+13,24],[x+19,-30],[x+24,18],[x+30,-20],[x+35,12],[x+41,-12],[x+47,8]);
     let xx=x+47;for(let i=0;i<10;i++){xx+=6;P.push([xx,(i%2?1:-1)*Math.max(1.5,7-i*.6)])}
     const cum=[0];for(let i=1;i<P.length;i++)cum.push(cum[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
-    const L=cum[cum.length-1];return {d:P.map(([a,b],i)=>(i?"L":"M")+a+" "+(48+b)).join(""),fr:R.map(i=>cum[i]/L),fi:cum[I]/L}})();
-  const TI=1.9,E0=.3,ED=(TI-E0)/ecg.fi,TB=ecg.fr.map(f=>E0+ED*f),D=4.8;
-  const pc=t=>(Math.max(0,Math.min(100,t/D*100))).toFixed(2)+"%";
-  /* pózy: S stojí, C chytá se za hruď, K podlomená kolena, Z sedí ve vozíku (úhly ve stupních, + = po směru hodin) */
-  const PO={S:{hip:[0,1],tor:0,ua1:-16,fa1:-8,ua2:14,fa2:-6,th1:-11,sh1:3,th2:10,sh2:2},
-            C:{hip:[0,4],tor:14,ua1:-62,fa1:157,ua2:-6,fa2:-10,th1:-14,sh1:14,th2:8,sh2:6},
-            K:{hip:[0,30],tor:30,ua1:-62,fa1:157,ua2:-24,fa2:-14,th1:-55,sh1:100,th2:-40,sh2:95},
-            Z:{hip:[0,16],tor:-4,ua1:-18,fa1:-4,ua2:-14,fa2:-8,th1:-88,sh1:88,th2:-84,sh2:86}};
+    const L=cum[cum.length-1];return {d:P.map(([a,b],i)=>(i?"L":"M")+a+" "+(46+b)).join(""),fr:R.map(i=>cum[i]/L),fi:cum[I]/L}})();
+  const TI=1.75,E0=.3,ED=(TI-E0)/ecg.fi,TB=ecg.fr.map(f=>E0+ED*f);
+  const DW=3.7;                                     /* délka animace chodce */
+  const TR0=3.15,TRD=1.55;                          /* příjezd na vozíku */
+  /* pózy chodce (relativní úhly ve stupních, + = po směru hodin; hip = posun pánve) */
+  const PS={hip:[0,0],tor:2,ua1:-10,fa1:-8,ua2:10,fa2:-6,th1:-2,sh1:2,th2:4,sh2:0},
+        PC={hip:[0,3],tor:14,ua1:-62,fa1:157,ua2:-4,fa2:-12,th1:-12,sh1:14,th2:8,sh2:6},
+        PK={hip:[0,31],tor:24,ua1:-62,fa1:157,ua2:-34,fa2:-18,th1:-70,sh1:70,th2:-5,sh2:95},
+        PF={hip:[6,42],tor:70,ua1:-68,fa1:-4,ua2:-64,fa2:-6,th1:-80,sh1:82,th2:-4,sh2:96};
+  const PR={hip:[0,0],tor:-4,ua1:-16,fa1:-6,ua2:-12,fa2:-8,th1:-88,sh1:88,th2:-84,sh2:86};
   const JN=["hip","tor","ua1","fa1","ua2","fa2","th1","sh1","th2","sh2"];
   const tf=(j,p)=>j==="hip"?`translate(${p.hip[0]}px,${p.hip[1]}px)`:`rotate(${p[j]}deg)`;
-  const TC=TI+.35,TK=TI+.9,TKh=TI+1.55,TZ=TI+2.3;
-  const jcss=JN.map(j=>`@keyframes auJ${j}{0%,${pc(TI)}{transform:${tf(j,PO.S)}}${pc(TC)}{transform:${tf(j,PO.C)}}${pc(TK)},${pc(TKh)}{transform:${tf(j,PO.K)}}${pc(TZ)},100%{transform:${tf(j,PO.Z)}}}.au-play .jt-${j}{animation:auJ${j} ${D}s cubic-bezier(.45,0,.25,1) both}`).join("");
-  let hb=`0%{transform:scale(0)}${pc(E0+.15)}{transform:scale(1)}`;TB.forEach(t=>{hb+=`${pc(t-.07)}{transform:scale(1)}${pc(t)}{transform:scale(1.3)}${pc(t+.14)}{transform:scale(1)}`});
-  hb+=`${pc(TI-.05)}{transform:scale(1)}${pc(TI+.05)}{transform:scale(1.55)}${pc(TI+.3)}{transform:scale(1)}100%{transform:scale(1)}`;
+  const poseKF=JN.map(j=>`@keyframes auP${j}{0%,${pc(TI,DW)}{transform:${tf(j,PS)}}${pc(TI+.28,DW)}{transform:${tf(j,PC)}}${pc(TI+.78,DW)}{transform:${tf(j,PK)}}${pc(TI+1.2,DW)},100%{transform:${tf(j,PF)}}}.au-play .p-${j}{animation:auP${j} ${DW}s cubic-bezier(.45,0,.25,1) both}`).join("");
+  /* chůze: 2 cykly, vrstva nad pózou (končí v nule) */
+  const WP=.62,WS=.3;
+  const WK={th1:[[0,0],[25,-17],[75,16],[100,0]],th2:[[0,0],[25,16],[75,-17],[100,0]],
+            sh1:[[0,0],[12,16],[25,4],[62,0],[75,3],[100,0]],sh2:[[0,0],[25,3],[50,0],[62,16],[75,4],[100,0]],
+            ua1:[[0,0],[25,15],[75,-15],[100,0]],ua2:[[0,0],[25,-15],[75,15],[100,0]],hip:[[0,0],[25,2],[50,-1],[75,2],[100,0]]};
+  const walkKF=Object.entries(WK).map(([j,a])=>`@keyframes auW${j}{${a.map(([p,v])=>`${p}%{transform:${j==="hip"?`translateY(${v}px)`:`rotate(${v}deg)`}}`).join("")}}.au-play .w-${j}{animation:auW${j} ${WP}s ease-in-out ${WS}s 2}`).join("");
+  /* jízda na vozíku: paže se odráží od kol */
+  const RK={ua1:[[0,0],[45,-26],[100,0]],fa1:[[0,0],[45,-14],[100,0]],ua2:[[0,0],[45,-24],[100,0]],fa2:[[0,0],[45,-12],[100,0]],tor:[[0,0],[45,5],[100,0]]};
+  const rideKF=Object.entries(RK).map(([j,a])=>`@keyframes auR${j}{${a.map(([p,v])=>`${p}%{transform:rotate(${v}deg)}`).join("")}}.au-play .rw-${j}{animation:auR${j} .72s ease-in-out ${TR0}s 2}`).join("");
+  let hb=`0%{transform:scale(0)}${pc(E0+.15,DW)}{transform:scale(1)}`;TB.forEach(t=>{hb+=`${pc(t-.07,DW)}{transform:scale(1)}${pc(t,DW)}{transform:scale(1.3)}${pc(t+.14,DW)}{transform:scale(1)}`});
+  hb+=`${pc(TI-.05,DW)}{transform:scale(1)}${pc(TI+.05,DW)}{transform:scale(1.6)}${pc(TI+.3,DW)}{transform:scale(1)}100%{transform:scale(1)}`;
+  /* segmenty v lokálních souřadnicích kloubů; tloušťka = vnitřní tah, obrys +6 */
+  const seg=(x1,y1,x2,y2,w,pass)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${pass?BG:W}" stroke-width="${pass?w:w+6}" stroke-linecap="round"/>`;
+  const HL="M0 6C-10 -6 -22 2 -14 12L0 24L-2 16L3 11Z",HR="M0 6C10 -6 22 2 14 12L0 24L-2 16L3 11Z";
+  const heartSvg=(cls,crack)=>`<g class="${cls||""}"><path class="au-hl1" d="${HL}" fill="${RD}" stroke="${RD}" stroke-width="1.5" stroke-linejoin="round" style="transform:${crack?"translate(-2.5px,1px) rotate(-10deg)":"none"}"/><path class="au-hr1" d="${HR}" fill="${RD}" stroke="${RD}" stroke-width="1.5" stroke-linejoin="round" style="transform:${crack?"translate(2.5px,1px) rotate(10deg)":"none"}"/></g>`;
+  /* jedna kopie kloubové hierarchie; layer: back | body | heart | front; pass 0 = bílý obrys, 1 = tmavá výplň */
+  const tree=(o)=>{const {B,layer,pass,pre,wk,rw,extra}=o,pp=o.pp||"p";
+    const J=(j,inner)=>{let x=`<g class="jt ${pp}-${j}" style="transform:${tf(j,B)}">${inner}</g>`;if(wk&&WK[j])x=`<g class="jt w-${j}">${x}</g>`;if(rw&&RK[j])x=`<g class="jt rw-${j}">${x}</g>`;return x};
+    const on=l=>layer===l;
+    const leg=i=>J("th"+i,(on(i===1?"body":"back")?seg(0,0,0,44,13,pass):"")+`<g transform="translate(0 44)">${J("sh"+i,on(i===1?"body":"back")?seg(0,0,0,42,12,pass)+seg(0,42,9,42,11,pass):"")}</g>`);
+    const arm=i=>`<g transform="translate(0 -48)">${J("ua"+i,(on(i===1?"front":"back")?seg(0,0,0,31,11,pass):"")+`<g transform="translate(0 31)">${J("fa"+i,(on(i===1?"front":"back")?seg(0,0,0,28,10,pass):"")+(i===1&&on("front")&&extra?`<g transform="translate(0 30)">${extra(pass)}</g>`:""))}</g>`)}</g>`;
+    const torso=on("body")?seg(0,0,0,-54,20,pass)+`<circle cx="0" cy="-86" r="${pass?15.5:18.5}" fill="${pass?BG:W}"/>`:"";
+    const heart=on("heart")?`<g transform="translate(6 -40) scale(.74)">${o.heart}</g>`:"";
+    return J("hip",leg(2)+J("tor",arm(2)+torso+heart+arm(1))+leg(1))};
+  const fig=(o)=>["back","body","heart","front"].map(layer=>layer==="heart"?tree({...o,layer,pass:1}):tree({...o,layer,pass:0})+tree({...o,layer,pass:1})).join("");
+  const bag=(pass,cls)=>`<g class="${cls||""}"><path d="M-6 3V-1H6V3" fill="none" stroke="${pass?BG:W}" stroke-width="${pass?0:3}" ${pass?'stroke-opacity="0"':""}/><rect x="${pass?-10.5:-13.5}" y="${pass?6:3}" width="${pass?21:27}" height="${pass?14:20}" rx="${pass?2:4}" fill="${pass?BG:W}"/></g>`;
+  /* kde drží kufřík v okamžiku infarktu (póza PS, pánev na x=290) – odtud padá volný kufřík */
   const person=mode=>{
-    const pre=mode==="pre",play=mode==="play",B=pre?PO.S:PO.Z;
-    const J=(j,inner)=>`<g class="jt jt-${j}" style="transform:${tf(j,B)}">${inner}</g>`;
-    const leg=i=>{const c=i===1?W:WB;return J("th"+i,`<line x1="0" y1="0" x2="0" y2="44" ${ln(5,c)}/><g transform="translate(0 44)">${J("sh"+i,`<line x1="0" y1="0" x2="0" y2="42" ${ln(5,c)}/><line x1="0" y1="42" x2="10" y2="42" ${ln(5,c)}/>`)}</g>`)};
-    const arm=i=>{const c=i===1?W:WB;return `<g transform="translate(0 -56)">${J("ua"+i,`<line x1="0" y1="0" x2="0" y2="34" ${ln(5,c)}/><g transform="translate(0 34)">${J("fa"+i,`<line x1="0" y1="0" x2="0" y2="30" ${ln(5,c)}/>`)}</g>`)}</g>`};
-    const HL="M0 6C-10 -6 -22 2 -14 12L0 24L-2 16L3 11Z",HR="M0 6C10 -6 22 2 14 12L0 24L-2 16L3 11Z";
-    const heart=pre?"":`<g transform="translate(2 -47) scale(.64)"><g class="au-beat"><path class="au-hl1" d="${HL}" fill="${RD}" stroke="${RD}" stroke-width="1.5" stroke-linejoin="round" style="transform:translate(-2.5px,1px) rotate(-10deg)"/><path class="au-hr1" d="${HR}" fill="${RD}" stroke="${RD}" stroke-width="1.5" stroke-linejoin="round" style="transform:translate(2.5px,1px) rotate(10deg)"/></g></g>`;
-    const fig=`<g transform="translate(300 184)"><g class="au-fig" opacity="${pre?.3:1}">${J("hip",leg(2)+J("tor",arm(2)+`<line x1="0" y1="0" x2="0" y2="-62" ${ln(5)}/><circle cx="0" cy="-83" r="17" fill="${BG}" ${ln(4)}/>`+heart+arm(1))+leg(1))}</g></g>`;
-    const chair=pre?"":`<g fill="none">
-        <circle cx="300" cy="236" r="32" ${ln(3.5)} ${DR} ${play?dw(TI+.95,.6):""}/><circle cx="300" cy="236" r="25" ${ln(1.8)} opacity=".6" ${DR} ${play?dw(TI+1.05,.5):""}/>
-        <path d="M300 211V261M275 236H325" ${ln(1.8)} opacity=".6" ${DR} ${play?dw(TI+1.2,.4):""}/>
-        <path d="M278 140H290V204H342L350 244H366" ${ln(3.5)} ${DR} ${play?dw(TI+1,.6):""}/>
-        <path d="M350 246L356 254" ${ln(3)} ${DR} ${play?dw(TI+1.4,.2):""}/><circle cx="357" cy="262" r="7" ${ln(3)} ${DR} ${play?dw(TI+1.45,.3):""}/>
-        <circle cx="300" cy="236" r="3" fill="${W}" stroke="none" class="${play?"au-pop":""}"/></g>`;
+    const pre=mode==="pre",play=mode==="play",post=mode==="post";
+    const walker=post?"":`<g transform="translate(290 184)"><g class="au-wroot" style="transform:translateX(${pre?-196:0}px)"><g class="au-walker" opacity="${pre?.35:0}">
+        ${fig({B:pre?PS:PF,wk:play,heart:pre?"":heartSvg(play?"au-beat":"",true),extra:pass=>bag(pass,play?"au-bagh":"")})}</g></g></g>`;
+    const ground=`<line x1="70" y1="270" x2="530" y2="270" ${ln(3)} opacity=".45"/>`;
+    const freeBag=pre?"":`<g transform="translate(318 256)"><g class="au-bagf"><g transform="rotate(90)">${bag(0)}${bag(1)}</g></g></g>`;
+    const chair=pre?"":`<g transform="translate(386 200)"><g class="au-rider" style="transform:none">
+        <path d="M-12 -60H0V4H44L48 42H64M49 44L56 55" fill="none" ${ln(3.4)}/>
+        ${fig({B:PR,pp:"q",rw:play,heart:heartSvg("",true)})}
+        <g class="au-rwheel"><circle cx="0" cy="36" r="32" fill="none" ${ln(3.6)}/><circle cx="0" cy="36" r="26" fill="none" ${ln(1.8)} opacity=".7"/><path d="M0 10V62M-26 36H26M-18.4 17.6L18.4 54.4M18.4 17.6L-18.4 54.4" ${ln(1.5)} opacity=".45"/></g>
+        <circle cx="0" cy="36" r="3.2" fill="${W}"/><circle cx="57" cy="62" r="7" fill="${BG}" ${ln(3)}/></g></g>`;
     const fx=play?`<path class="au-ecg" d="${ecg.d}" fill="none" ${ln(2.4)} ${DR} opacity="0"/>
-        <circle class="au-ring2" cx="302" cy="140" r="22" fill="none" stroke="${RD}" stroke-width="3" opacity="0"/>
-        ${[-60,-25,10,170,205].map(a=>`<g transform="translate(302 140) rotate(${a})"><line class="au-zap" x1="20" y1="0" x2="34" y2="0" stroke="${RD}" stroke-width="3.5" stroke-linecap="round" opacity="0"/></g>`).join("")}`:"";
-    return `<svg class="au-s${play?" au-play":""}" width="640" height="310" viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg"><g transform="translate(320 160) scale(1.12) translate(-300 -150)">
-      <line x1="80" y1="270" x2="520" y2="270" ${ln(3)} opacity=".4"/>${chair}${fig}${fx}</g></svg>`};
+        <circle class="au-ring2" cx="297" cy="148" r="22" fill="none" stroke="${RD}" stroke-width="3" opacity="0"/>
+        ${[-60,-25,10,170,205].map(a=>`<g transform="translate(297 148) rotate(${a})"><line class="au-zap" x1="20" y1="0" x2="32" y2="0" stroke="${RD}" stroke-width="3.5" stroke-linecap="round" opacity="0"/></g>`).join("")}`:"";
+    return `<svg class="au-s${play?" au-play":""}" width="640" height="310" viewBox="0 0 640 310" xmlns="http://www.w3.org/2000/svg"><g transform="translate(320 160) scale(1.1) translate(-300 -152)">
+      ${ground}${freeBag}${chair}${walker}${fx}</g></svg>`};
   const css=`<style>
     svg.au-s *{transform-box:fill-box;transform-origin:50% 50%}
     svg.au-s .jt{transform-box:view-box;transform-origin:0 0}
     @keyframes auDraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+    @keyframes auShow{from{opacity:0}to{opacity:1}}
+    @keyframes auHide{0%,99%{opacity:1}100%{opacity:0}}
+    @keyframes auCloud{from{transform:translateX(-6px)}to{transform:translateX(8px)}}
     @keyframes auDrive{from{transform:translateX(-560px)}to{transform:none}}
     @keyframes auSpin{from{transform:rotate(0)}to{transform:rotate(1440deg)}}
     @keyframes auBob{0%,100%{transform:none}50%{transform:translateY(-1.6px)}}
-    @keyframes auCar{0%{transform:none}33%{transform:rotate(1.6deg)}42%{transform:scaleX(.93) rotate(-1.2deg)}60%{transform:translateX(-12px) scaleX(1.02) rotate(-.5deg)}80%{transform:translateX(-3px)}100%{transform:none}}
-    @keyframes auNose{0%,99%{opacity:1}100%{opacity:0}}
-    @keyframes auShow{from{opacity:0}to{opacity:1}}
-    @keyframes auShk{0%{transform:none}15%{transform:translate(-5px,3px)}30%{transform:translate(4px,-3px)}48%{transform:translate(-3px,2px)}66%{transform:translate(2px,-1px)}100%{transform:none}}
+    @keyframes auCar{0%{transform:none}35%{transform:rotate(1.8deg)}44%{transform:scaleX(.92) rotate(-1.4deg)}62%{transform:translateX(-13px) scaleX(1.025) rotate(-.5deg)}82%{transform:translateX(-3px)}100%{transform:none}}
+    @keyframes auSpd{0%{opacity:0}15%{opacity:.7}85%{opacity:.7}100%{opacity:0}}
+    @keyframes auPuff{0%{opacity:0;transform:none}15%{opacity:.6}100%{opacity:0;transform:translate(-34px,-8px) scale(2.2)}}
+    @keyframes auTsm{0%{opacity:0;transform:scale(.4)}25%{opacity:.6}100%{opacity:0;transform:translate(-16px,-12px) scale(1.8)}}
+    @keyframes auCam{0%{transform:none}10%{transform:scale(1.07)}100%{transform:none}}
+    @keyframes auShk{0%{transform:none}14%{transform:translate(-5px,3px)}28%{transform:translate(4px,-3px)}44%{transform:translate(-3px,2px)}62%{transform:translate(2px,-1px)}100%{transform:none}}
     @keyframes auSway{0%{transform:none}22%{transform:rotate(3deg)}50%{transform:rotate(-1.6deg)}75%{transform:rotate(.6deg)}100%{transform:none}}
-    @keyframes auSpd{0%{opacity:0;transform:scaleX(.2)}20%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;transform:translateX(30px) scaleX(.4)}}
     @keyframes auBurst{0%{opacity:0;transform:scale(.3) rotate(0)}15%{opacity:1}100%{opacity:0;transform:scale(1.5) rotate(20deg)}}
+    @keyframes auRing{0%{opacity:0;transform:scale(.4)}15%{opacity:.95}100%{opacity:0;transform:scale(2.6)}}
     @keyframes auDeb{0%{opacity:0;transform:none}8%{opacity:1}45%{transform:translate(calc(var(--dx)*.5),var(--up)) rotate(calc(var(--rt)*.5))}90%{opacity:1}100%{opacity:0;transform:translate(var(--dx),52px) rotate(var(--rt))}}
-    @keyframes auGrow{0%{transform:scale(0)}65%{transform:scale(1.12)}100%{transform:none}}
-    @keyframes auFlick{0%{transform:none}50%{transform:scaleY(1.07) skewX(2.5deg)}100%{transform:scaleY(.95) skewX(-2deg)}}
+    @keyframes auBump{0%{opacity:0;transform:translate(-30px,-28px) rotate(-7deg)}6%{opacity:1}55%{transform:translate(-8px,0) rotate(14deg)}70%{transform:translate(-3px,-7px) rotate(4deg)}85%{transform:translate(-1px,0) rotate(-2deg)}100%{opacity:1;transform:none}}
+    @keyframes auLeaf{0%{opacity:0;transform:translate(var(--dx),var(--dy))}6%{opacity:1}30%{transform:translate(calc(var(--dx)*.4 + 10px),calc(var(--dy)*.68)) rotate(calc(var(--rt)*.3))}55%{transform:translate(calc(var(--dx)*.15 - 8px),calc(var(--dy)*.36)) rotate(calc(var(--rt)*.6))}80%{transform:translate(6px,calc(var(--dy)*.12)) rotate(calc(var(--rt)*.85))}100%{opacity:1;transform:none}}
+    @keyframes auGrow{0%{transform:scale(0)}60%{transform:scale(1.14)}100%{transform:none}}
+    @keyframes auFb{from{transform:scaleY(.92) scaleX(1.03)}to{transform:scaleY(1.07) scaleX(.97)}}
+    @keyframes auFs{from{transform:skewX(-4deg)}to{transform:skewX(4deg)}}
+    @keyframes auFi{from{transform:scale(.9) translateY(1px)}to{transform:scale(1.08) translateY(-2px)}}
+    @keyframes auEmber{0%{opacity:0;transform:none}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx),-120px)}}
     @keyframes auSmoke{0%{opacity:0;transform:translateY(10px);stroke-dashoffset:1}35%{opacity:.7;stroke-dashoffset:0}100%{opacity:0;transform:translateY(-34px);stroke-dashoffset:0}}
-    @keyframes auFade{from{opacity:.3}to{opacity:1}}
+    @keyframes auWroot{from{transform:translateX(-196px)}to{transform:none}}
+    @keyframes auWalker{0%{opacity:.35}6%{opacity:1}${pc(3.0,DW)}{opacity:1}100%{opacity:0}}
+    @keyframes auBagH{0%,99%{opacity:1}100%{opacity:0}}
+    @keyframes auBagF{0%{opacity:0;transform:translate(0,-49px) rotate(-96deg)}4%{opacity:1}55%{transform:translate(-3px,0) rotate(-8deg)}70%{transform:translate(0,-6px) rotate(2deg)}100%{opacity:1;transform:none}}
     @keyframes auBeat{${hb}}
     @keyframes auCrk{from{transform:none}}
-    @keyframes auRing{0%{opacity:0;transform:scale(.4)}15%{opacity:.95}100%{opacity:0;transform:scale(2.6)}}
     @keyframes auZap{0%{opacity:0;transform:none}20%{opacity:1}100%{opacity:0;transform:translateX(10px)}}
-    @keyframes auEcg{0%,82%{opacity:.75}100%{opacity:0}}
-    @keyframes auPop{from{transform:scale(0)}}
-    ${jcss}
+    @keyframes auEcg{0%,80%{opacity:.75}100%{opacity:0}}
+    @keyframes auRider{0%{opacity:0;transform:translateX(-270px)}12%{opacity:1}100%{opacity:1;transform:none}}
+    @keyframes auRwheel{from{transform:rotate(-480deg)}to{transform:none}}
+    ${poseKF}${walkKF}${rideKF}
     .au-play .au-dw{animation:auDraw var(--t) cubic-bezier(.5,0,.3,1) var(--d) backwards}
-    .au-play .au-drive{animation:auDrive 1.4s cubic-bezier(.3,.15,.6,.85) .6s backwards}
-    .au-play .au-spin{animation:auSpin 1.4s cubic-bezier(.3,.15,.6,.85) .6s backwards}
-    .au-play .au-bob{animation:auBob .2s ease-in-out .6s 6}
-    svg.au-s.au-play .au-car{transform-origin:100% 100%;animation:auCar .9s cubic-bezier(.3,.6,.3,1) 1.7s backwards}
-    .au-play .au-nose{animation:auNose 2s linear backwards}
-    .au-play .au-crum{animation:auShow .01s linear 2s backwards}
-    .au-play .au-shk{animation:auShk .45s linear 2s backwards}
-    svg.au-s.au-play .au-tree{transform-origin:50% 100%;animation:auSway 1.2s ease-out 2s backwards}
-    svg.au-s.au-play .au-spd{transform-origin:100% 50%;animation:auSpd 1.3s ease-out .65s backwards}
-    .au-play .au-burst{animation:auBurst .45s ease-out 2s backwards}
-    .au-play .au-burst2{animation:auRing .5s ease-out 2s backwards}
-    .au-play .au-deb{animation:auDeb .95s cubic-bezier(.3,.5,.6,1) 2s backwards}
-    svg.au-s.au-play .au-fg{transform-origin:50% 100%;animation:auGrow .6s cubic-bezier(.2,.9,.3,1) var(--d) backwards}
-    svg.au-s .au-ff{transform-origin:50% 100%;animation:auFlick .45s ease-in-out infinite alternate}
+    .au-cloud{animation:auCloud 7s ease-in-out infinite alternate}
+    .au-play .au-drive{animation:auDrive 1.5s cubic-bezier(.2,.35,.55,.8) .55s backwards}
+    .au-play .au-spin{animation:auSpin 1.5s cubic-bezier(.2,.35,.55,.8) .55s backwards}
+    .au-play .au-bob{animation:auBob .19s ease-in-out .55s 6}
+    .au-play .au-spdg{animation:auSpd 1.3s linear .7s}
+    .au-play .au-puff{animation:auPuff .9s ease-out backwards}
+    svg.au-s.au-play .au-car{transform-origin:100% 100%;animation:auCar .95s cubic-bezier(.3,.6,.3,1) ${(TH-.33).toFixed(2)}s backwards}
+    .au-play .au-nose{animation:auHide ${TH}s linear backwards}
+    .au-play .au-crum{animation:auShow .01s linear ${TH}s backwards}
+    .au-play .au-tsm{animation:auTsm .8s ease-out backwards}
+    svg.au-s.au-play .au-cam{transform-origin:76% 72%;animation:auCam .7s cubic-bezier(.2,.7,.3,1) ${TH}s backwards}
+    .au-play .au-shk{animation:auShk .45s linear ${TH}s backwards}
+    svg.au-s.au-play .au-tree{transform-origin:50% 100%;animation:auSway 1.3s ease-out ${TH}s backwards}
+    .au-play .au-burst{animation:auBurst .45s ease-out ${TH}s backwards}
+    .au-play .au-burst2{animation:auRing .5s ease-out ${TH}s backwards}
+    .au-play .au-deb{animation:auDeb 1s cubic-bezier(.3,.5,.6,1) backwards}
+    .au-play .au-bump{animation:auBump .9s cubic-bezier(.4,0,.6,1) ${TH}s backwards}
+    .au-play .au-leaf{animation:auLeaf 2.2s ease-in-out backwards}
+    svg.au-s.au-play .au-fg{transform-origin:50% 100%;animation:auGrow .65s cubic-bezier(.2,.9,.3,1) var(--d) backwards}
+    svg.au-s .au-fb{transform-origin:50% 100%;animation:auFb .5s ease-in-out infinite alternate}
+    svg.au-s .au-fs{transform-origin:50% 100%;animation:auFs .7s ease-in-out infinite alternate}
+    svg.au-s .au-fi{transform-origin:50% 100%;animation:auFi .35s ease-in-out infinite alternate}
+    .au-em{animation:auEmber 1.6s ease-out infinite backwards}
     .au-sm{animation:auSmoke 2.4s ease-out var(--d) infinite backwards}
-    .au-play .au-fig{animation:auFade .35s ease-out backwards}
-    .au-play .au-beat{animation:auBeat ${D}s linear both}
+    .au-play .au-wroot{animation:auWroot ${(WP*2).toFixed(2)}s linear ${WS}s backwards}
+    .au-play .au-walker{animation:auWalker ${DW}s linear}
+    .au-play .au-bagh{animation:auBagH ${(TI+.03).toFixed(2)}s linear}
+    .au-play .au-bagf{animation:auBagF .6s cubic-bezier(.5,0,.75,.6) ${(TI+.03).toFixed(2)}s backwards}
+    .au-play .au-beat{animation:auBeat ${DW}s linear both}
     .au-play .au-hl1,.au-play .au-hr1{animation:auCrk .25s ease-out ${TI}s backwards}
     .au-play .au-ring2{animation:auRing .6s ease-out ${TI}s backwards}
     .au-play .au-zap{animation:auZap .5s ease-out ${TI}s backwards}
     .au-play .au-ecg{animation:auDraw ${ED.toFixed(2)}s linear ${E0}s backwards,auEcg ${(TI+.9).toFixed(2)}s linear}
-    .au-play .au-pop{animation:auPop .3s ease-out ${(TI+1.3).toFixed(2)}s backwards}
+    .au-play .au-rider{animation:auRider ${TRD}s cubic-bezier(.25,.6,.35,1) ${TR0}s backwards}
+    .au-play .au-rwheel{animation:auRwheel ${TRD}s cubic-bezier(.25,.6,.35,1) ${TR0}s backwards}
   </style>`;
   const txt=(k,on,l,t,w,fs,body)=>`<div class="k" data-k="${k}" style="position:absolute;left:${l}px;top:${on?t:t+18}px;width:${w}px;opacity:${on?1:0};${fs}">${body}</div>`;
   const L=["nehoda","auto – čísla","infarkt","příjem – čísla"];
