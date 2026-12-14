@@ -5961,12 +5961,13 @@ function scrFor(i){const f=FR[i];if(!f)return null;const D=scrData(),g=String(f.
   const grp=FR.filter((x,j)=>j<=i&&x.g===f.g).length,last=!FR[i+1]||FR[i+1].g!==f.g,vy=D.par?"vy oba":"vy";
   const cilTxt=D.cile.length?D.cile.slice(0,3).join(", ")+(D.cile.length>3?" a další":""):"vaše cíle";
   const kat=g.match(/^kat(\d)$/),zp=/^zp\d$/.test(g),soc=/^soc\d$/.test(g);
-  if(g==="t")return {c:"Převzít vedení schůzky. Říct, co se bude dít, kolik to zabere a že na konci padne rozhodnutí.",
-    s:["Děkuju, že jste si udělal(a) čas. Než začneme, řeknu vám, jak to dnes bude vypadat.",
-       "<b>Ukážu vám tři věci: kam se s penězi, které už máte, reálně dostanete, co se s plánem stane, když něco nevyjde, a jaký je první krok.</b>",
-       "Zabere nám to zhruba 45 minut. Kdykoli mě zastavte a ptejte se, je to váš plán, ne můj.",
-       "Na konci se rozhodnete, jestli to dává smysl. Když ano, domluvíme další krok. Když ne, řeknete mi to na rovinu."],
-    q:"Je to tak pro vás v pořádku?",t:"Počkej na „ano“. Tímhle si klient sám odsouhlasí, že na konci padne rozhodnutí. Pak už „musím si to rozmyslet“ zní jako porušení dohody."};
+  if(g==="t")return {c:"Převzít vedení schůzky. Potvrdit čas, navázat na minulou schůzku, říct, co se bude dít, přiznat provizi a domluvit, že na konci padne rozhodnutí.",
+    s:["Dobrý den, úplně na začátek: <b>těch 30 minut, které jsme si na dnešek domluvili, je to pro vás časově v pořádku?</b> <span class='mut'>(počkej na „ano“)</span>",
+       "Minule jsem se vás hodně vyptával na vaše cíle a současnou situaci. Od té doby mám všechny vstupy, které jsem potřeboval, a dnes se dostáváme k vašemu finančnímu plánu.",
+       "<b>Ukážu vám tři věci: kam se s penězi, které už máte, reálně dostanete, co se s plánem stane, když něco nevyjde, a jaký je první krok.</b> Kdykoli mě zastavte, je to váš plán, ne můj.",
+       "Jsem poradce ZFP a za produkty, které spolu sjednáme, mám provizi. Proto uvidíte každé číslo i každý poplatek. A kde nic nepotřebujete, řeknu vám to na rovinu.",
+       "Na konci vás poprosím o rozhodnutí: ano, ne, nebo „tohle bych změnil“. Každá z těch odpovědí je v pořádku."],
+    q:"Platí?",t:"Počkej na „ano“. Tímhle si klient sám odsouhlasí, že na konci padne rozhodnutí. Pak už „musím si to rozmyslet“ zní jako porušení dohody. Přechod na další slide: „Začneme tím, co jste mi řekl(a) minule.“"};
   if(g==="h")return {c:"Ukotvit plán v klientových vlastních slovech. Lidé věří tomu, co sami řekli, ne tomu, co jim řekne poradce.",
     s:["Na první schůzce jsem se vás ptal, co pro vás peníze znamenají. Tohle jste mi řekl(a):",
        D.I.motivace?`<i>„${esc(D.I.motivace)}“</i> <span class="mut">(přečti to nahlas, pomalu)</span>`:"<span class='mut'>(přečti nahlas jeho/její odpověď z první schůzky)</span>",
