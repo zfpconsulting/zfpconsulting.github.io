@@ -1,24 +1,24 @@
 {
  "source": "Swiss Life Hypoindex",
- "period": "2026-11",
- "url": "https://www.swisslifeselect.cz/content/dam/sls-cz/pro-media/hypoindex/hypoindex-112026/TZ_Swiss%20Life_Hypoindex_LISTOPAD_2026.pdf",
- "index": 5.96,
+ "period": "2026-12",
+ "url": "https://www.swisslifeselect.cz/content/dam/sls-cz/pro-media/hypoindex/hypoindex-122026/TZ_Swiss%20Life_Hypoindex_PROSINEC_2026.pdf",
+ "index": 5.81,
  "fix": {
   "1": {
-   "a": 5.53,
-   "b": 5.81
+   "a": 5.46,
+   "b": 5.75
   },
   "3": {
-   "a": 5.72,
-   "b": 6.03
+   "a": 5.68,
+   "b": 5.99
   },
   "5": {
-   "a": 6.03,
-   "b": 6.34
+   "a": 6,
+   "b": 6.31
   },
   "10": {
-   "a": 6.56,
-   "b": 6.81
+   "a": 6.1,
+   "b": 6.73
   }
  }
 }
