@@ -5379,19 +5379,19 @@ function autoSlide(){
   </style>`;
   const txt=(k,on,l,t,w,fs,body)=>`<div class="k" data-k="${k}" style="position:absolute;left:${l}px;top:${on?t:t+18}px;width:${w}px;opacity:${on?1:0};${fs}">${body}</div>`;
   const L=["nehoda","auto – čísla","infarkt","příjem – čísla"];
-  return [0,1,2,3].map(fr=>({g:"au",lbl:"Auto vs. příjem: "+L[fr],h:css+chrome("Auto pojistíme. A příjem?","Co Češi za pojištění průměrně platí – a co jim hrozí")+
+  return [0,1,2,3].map(fr=>({g:"au",lbl:"Auto vs. příjem: "+L[fr],h:css+chrome("Auto pojistíme. A příjem?","Kolik Čechů je pojištěných – a co jim hrozí")+
    `<div class="card" style="left:80px;top:170px;width:700px;height:670px"></div><div class="card" style="left:820px;top:170px;width:700px;height:670px"></div>
    <div style="position:absolute;left:112px;top:192px;font-size:18px;font-weight:900;letter-spacing:1.5px" class="o">AUTO</div>
    <div style="position:absolute;left:852px;top:192px;font-size:18px;font-weight:900;letter-spacing:1.5px;opacity:${fr>=2?1:.45}" class="o">PŘÍJEM</div>
    <div class="k" data-k="auL" style="position:absolute;left:100px;top:218px;width:660px;height:380px"><div data-3d="car" data-mode="${fr===0?"play":"post"}" style="position:absolute;inset:0;border-radius:8px;overflow:hidden"><div style="position:absolute;left:0;top:35px">${carScene(fr===0)}</div></div></div>
    <div class="k" data-k="auR" style="position:absolute;left:860px;top:218px;width:640px;height:380px"><div data-3d="person" data-mode="${fr<2?"pre":fr===2?"play":"post"}" style="position:absolute;inset:0;border-radius:8px;overflow:hidden"><div style="position:absolute;left:0;top:35px">${person(fr<2?"pre":fr===2?"play":"post")}</div></div></div>`+
-   txt("a1",fr>=1,112,610,640,"font-size:58px;font-weight:900",`≈${NB}740${NB}Kč <span style="font-size:30px;font-weight:400" class="mut">/ měsíc</span>`)+
-   txt("a2",fr>=1,112,684,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`průměrné havarijní pojištění osobního auta, zhruba 8${NB}900${NB}Kč ročně`)+
+   txt("a1",fr>=1,112,610,640,"font-size:58px;font-weight:900",`≈${NB}33${NB}% <span style="font-size:30px;font-weight:400" class="mut">aut</span>`)+
+   txt("a2",fr>=1,112,684,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`má havarijní pojištění – zhruba třetina, hlavně nové vozy`)+
    txt("a3",fr>=1,112,752,640,"font-size:23px;font-weight:700;line-height:1.35",`Každé <span class="o">11.</span> ojeté auto v inzerci má za sebou totální škodu.`)+
-   txt("b1",fr>=3,852,610,640,"font-size:58px;font-weight:900",`≈${NB}1${NB}010${NB}Kč <span style="font-size:30px;font-weight:400" class="mut">/ měsíc</span>`)+
-   txt("b2",fr>=3,852,684,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`průměrné pojistné na jednu smlouvu životního pojištění (včetně investičních), zhruba 12${NB}100${NB}Kč ročně`)+
-   txt("b3",fr>=3,852,752,640,"font-size:23px;font-weight:700;line-height:1.35",`Invalidní důchod dnes pobírá <span class="o">419${NB}tisíc</span> lidí.`)+
-   `<div class="foot">Zdroje: Suri (průměr smluv sjednaných 2025–26), Cebia, Česká asociace pojišťoven (2025), ČSSZ (03/2026). Jsou to průměry, vaše pojistné se liší.</div>`}));
+   txt("b1",fr>=3,852,610,640,"font-size:58px;font-weight:900",`51${NB}% <span style="font-size:30px;font-weight:400" class="mut">lidí</span>`)+
+   txt("b2",fr>=3,852,684,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`má sjednané životní pojištění – druhá polovina nemá žádné`)+
+   txt("b3",fr>=3,852,752,640,"font-size:23px;font-weight:700;line-height:1.35",`Invalidní důchod pobírá <span class="o">každý 17.</span> Čech ve věku 15–64 let (419${NB}tisíc lidí).`)+
+   `<div class="foot">Zdroje: Česká asociace pojišťoven (havarijní pojištění 2025; životní pojištění – průzkum SC&amp;C, 18–71 let, 2023), Cebia, ČSSZ (invalidní důchody 03/2026), ČSÚ (obyvatelé 15–64 let k 31.&nbsp;12.&nbsp;2025).</div>`}));
 }
 /* JAK FUNGUJE POJIŠTĚNÍ INVALIDITY (5 kliků): dnes → propad při invaliditě → pojistka vyplatí balík → balík v rentiérském portfoliu se rozpouští v měsíční rentě → renta dorovná příjem.
    Čísla z plánu: pojistná částka invalidity III. st. (k.invAll[2].pcDop, po vlastních částkách), invalidní důchod a pasivní příjmy, cíl dorovnání (výdaje s plánem / celkový příjem).
@@ -6289,9 +6289,9 @@ function scrFor(i){const f=FR[i];if(!f)return null;const D=scrData(),g=String(f.
     q:"Platí?",t:"Počkej na „ano“. Tímhle si klient sám odsouhlasí, že na konci padne rozhodnutí. Pak už „musím si to rozmyslet“ zní jako porušení dohody. Přechod na další slide: „Začneme tím, co jste mi řekl(a) minule.“"};
   if(g==="au"){const C0="Přesunout pozornost od majetku k příjmu. Klient si sám uvědomí, že pojišťuje auto, ale ne to, z čeho ho platí.";
     return [{c:C0,s:["Tady se na chvilku zastavím u něčeho, co zná každý: u auta. <span class='mut'>(animace běží sama – nech ji doběhnout a mlč až do ohně)</span>"],q:"",t:"Ticho během animace je silnější než komentář."},
-     {c:C0,s:["Průměrné havarijní pojištění osobního auta stojí zhruba 740 korun měsíčně a lidé ho platí bez řečí, protože vědí, že auto může skončit na totálku.","Každé jedenácté ojeté auto v inzerci už nějakou totální škodu má za sebou."],q:"",t:"Čísla jsou veřejné průměry (zdroje dole), ne tvoje doporučení – tak to i říkej."},
+     {c:C0,s:["Havarijní pojištění má zhruba třetina aut, hlavně ta nová. Kdo má auto, které za něco stojí, pojistí si ho bez řečí, protože ví, že může skončit na totálku.","Každé jedenácté ojeté auto v inzerci už nějakou totální škodu má za sebou."],q:"",t:"Čísla jsou veřejné statistiky (zdroje dole), ne tvoje doporučení – tak to i říkej."},
      {c:C0,s:["A teď to samé u člověka. Stačí jeden infarkt nebo vážný úraz. <span class='mut'>(klikni, nech animaci doběhnout)</span>","Z toho, kdo celý život vydělával, je najednou člověk, který pracovat nemůže."],q:"",t:"Nezlehčuj to a nedramatizuj. Řekni to věcně a nech obraz mluvit."},
-     {c:C0,s:["Průměrná smlouva životního pojištění stojí zhruba 1 010 korun měsíčně, a to včetně investičních smluv, takže na samotné krytí příjmu zbývá často míň.","Invalidní důchod dnes pobírá přes 419 tisíc lidí.","<b>Auto se dá koupit znovu. Příjem, ze kterého ho platíte, ne.</b>"],q:"Co vám přijde větší riziko: ztratit auto, nebo příjem?",t:"Po otázce mlč. Přechod na další slide: „Teď se podíváme, jak to vypadá u vás.“"}][Math.min(3,grp-1)]}
+     {c:C0,s:["Životní pojištění má zhruba polovina lidí. Druhá polovina nemá nic, a i u té první často kryje spíš úrazy než to, co příjem opravdu ohrožuje.","Invalidní důchod přitom pobírá každý sedmnáctý člověk v produktivním věku, to je přes 419 tisíc lidí.","<b>Auto se dá koupit znovu. Příjem, ze kterého ho platíte, ne.</b>"],q:"Co vám přijde větší riziko: ztratit auto, nebo příjem?",t:"Po otázce mlč. Přechod na další slide: „Teď se podíváme, jak to vypadá u vás.“"}][Math.min(3,grp-1)]}
   if(g==="h")return {c:"Ukotvit plán v klientových vlastních slovech. Lidé věří tomu, co sami řekli, ne tomu, co jim řekne poradce.",
     s:["Na první schůzce jsem se vás ptal, co pro vás peníze znamenají. Tohle jste mi řekl(a):",
        D.I.motivace?`<i>„${esc(D.I.motivace)}“</i> <span class="mut">(přečti to nahlas, pomalu)</span>`:"<span class='mut'>(přečti nahlas jeho/její odpověď z první schůzky)</span>",
