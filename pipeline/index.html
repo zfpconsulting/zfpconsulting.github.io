@@ -2830,18 +2830,21 @@ function nrPicker(r,set){
   const box=el("div",{style:"margin:6px 0"}),cur=el("p",{class:"hint",style:"font-weight:600;margin:4px 0"}),
     inp=el("input",{type:"search",placeholder:"Přiřadit ke klientovi – hledat jméno","aria-label":"Přiřadit ke klientovi",autocomplete:"off",style:"width:100%;box-sizing:border-box"}),
     list=el("div",{style:"display:flex;flex-direction:column;gap:4px;margin-top:4px"});
-  const paint=()=>{cur.textContent=sel?"Přiřadit ke: "+sel.name+(sel.c&&!sel.l?" (klient)":sel.l?" (pipeline)":""):"Klient nevybrán"+(nrIsTech(r)?" – vyber ho, jinak úkol zůstane jen se jménem z přepisu":" – založí se nový lead");set(sel?{l:sel.l,c:sel.c}:null)};
+  const noName=!String(r.client||"").trim();
+  const paint=()=>{cur.textContent=sel?"Přiřadit ke: "+sel.name+(sel.c&&!sel.l?" (klient)":sel.l?" (pipeline)":""):"Klient nevybrán"+(noName?" – jméno v nahrávce nezaznělo, vyber ho":nrIsTech(r)?" – vyber ho, jinak úkol zůstane jen se jménem z přepisu":" – založí se nový lead");set(sel?{l:sel.l,c:sel.c}:null)};
   const show=()=>{const q=f(inp.value);list.replaceChildren();if(!q)return;
     cand.filter(z=>f(z.name).includes(q)).slice(0,6).forEach(z=>{const b=el("button",{type:"button",style:"text-align:left;padding:9px 12px;border-radius:10px;border:1px solid rgba(128,128,128,.3);background:transparent;color:inherit;font-size:15px"},z.name+(z.c&&!z.l?" · klient":z.l?" · pipeline":""));
       b.addEventListener("click",()=>{sel=z;inp.value="";list.replaceChildren();paint()});list.append(b)})};
   inp.addEventListener("input",show);paint();box.append(cur,inp,list);return box}
 async function dzRecording(x){
-  const r=x.rec||{},name=String(r.client||"").trim().replace(/\s+/g," "),now=new Date().toISOString(),day=meetDateTxt(r.at||now);
-  if(!name)throw new Error("nahrávka bez jména klienta");
+  const r=x.rec||{},now=new Date().toISOString(),day=meetDateTxt(r.at||now);let name=String(r.client||"").trim().replace(/\s+/g," ");
   const f=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim(),em=String(r.email||"").toLowerCase();
   /* osoba: ručně vybraná při schválení (r.pick) → jinak automatický návrh podle jména / telefonu / e-mailu */
   let l=null,c=null;const pk=r.pick&&typeof r.pick==="object"?r.pick:null;
   if(pk){l=pk.l?leads.find(z=>z.id===pk.l)||null:null;c=pk.c?clients.find(z=>z.id===pk.c)||null:null;if(l&&!c)c=clientOfLead(l)}
+  /* jméno v přepisu nezaznělo → nahrávka patří jen ke klientovi, kterého vybereš při schválení */
+  if(!name)name=String((l&&l.name)||(c&&c.name)||"").trim();
+  if(!name)throw new Error("nahrávka bez jména klienta");
   if(!l&&!c){const fnd=nrFindPerson(name,r.phone,em);l=fnd.l;c=fnd.c}
   /* technický záznam (krátká hlasová poznámka / úkol) nikdy nezakládá nový lead – patří ke stávajícímu leadu nebo klientovi */
   const tech=nrIsTech(r);
@@ -3316,8 +3319,8 @@ function nrClashAlert(r,c){if(r.id)NRA.add(String(r.id));
 function nrReview(own){const it=[...NRQ.entries()][0];if(!it)return false;if(!own&&$("edDlg").open&&NRQ.cur!==it[0])return false;
   const [g,{x}]=it,r=x.rec||{},bl=a=>(Array.isArray(a)?a:[]).map(t=>String(t||"").trim()).filter(Boolean),sum=bl(r.summary);
   const B="flex:1;font-size:17px;font-weight:700;padding:15px 0;border-radius:14px;border:0;",ok=el("button",{type:"button",style:B+"background:var(--accent);color:#fff"},"Přijmout"),no=el("button",{type:"button",style:B+"background:rgba(198,40,40,.12);color:#c62828"},"Odmítnout");
-  let pick=null;
-  const go=async acc=>{ok.disabled=no.disabled=true;try{const q=NRQ.get(g);if(acc&&q&&q.x&&q.x.rec)q.x.rec.pick=pick||undefined;await nrDecide(g,acc)}finally{ok.disabled=no.disabled=false}};
+  let pick=null;const noName=!String(r.client||"").trim();
+  const go=async acc=>{if(acc&&noName&&!pick){toast("Nejdřív vyber klienta – jméno v nahrávce nezaznělo");return}ok.disabled=no.disabled=true;try{const q=NRQ.get(g);if(acc&&q&&q.x&&q.x.rec)q.x.rec.pick=pick||undefined;await nrDecide(g,acc)}finally{ok.disabled=no.disabled=false}};
   ok.onclick=()=>go(true);no.onclick=()=>go(false);NRQ.cur=g;
   /* co jedním klepnutím na Přijmout potvrzuješ */
   const fp=r.fp&&typeof r.fp==="object"?Object.entries(r.fp).reduce((n,[k,v])=>n+(Array.isArray(v)?v.length:(v!==""&&v!=null?1:0)),0):0,
@@ -3325,7 +3328,7 @@ function nrReview(own){const it=[...NRQ.entries()][0];if(!it)return false;if(!ow
   const what=[fp?"finanční plán ("+fp+" "+plural(fp,"údaj","údaje","údajů")+")":"",bl(r.notes).length?"poznámky":"",nT?pxN(nT,"úkol","úkoly","úkolů"):"",m?"schůzku do kalendáře – "+m.kdy:""].filter(Boolean);
   const warn=el("p",{class:"hint",style:"color:#c62828;font-weight:600;display:none"});
   openSheet("Nahrávka ke schválení",[
-    el("p",{class:"hint"},[String(r.client||"").trim()||"klient",r.at?meetDateTxt(r.at):"",NRQ.size>1?"další čekají: "+(NRQ.size-1):""].filter(Boolean).join(" · ")),
+    el("p",{class:"hint"},[String(r.client||"").trim()||"klient nezazněl",r.at?meetDateTxt(r.at):"",NRQ.size>1?"další čekají: "+(NRQ.size-1):""].filter(Boolean).join(" · ")),
     sum.length?el("ul",{},...sum.map(t=>el("li",{},t))):null,
     (()=>{try{return nrPicker(r,v=>{pick=v})}catch(e){console.warn("výběr klienta",e);return null}})(),
     what.length?el("p",{class:"hint"},"Přijmout zapíše najednou: "+what.join(" · ")):null,warn,

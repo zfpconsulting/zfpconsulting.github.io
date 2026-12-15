@@ -180,6 +180,18 @@ const tests = {
     eq([S.added, S.tasks[0].client, S.tasks[0].leadId], [[], "Lenka Růžičková", ""], "pick na klienta → úkol u klienta, bez leadu / obchodní fáze");
     ({ S, f } = mk([{ id: "l9", name: "Karel Vondra", stage: "novy" }])); await f(xt("Lenka Růžičková", { pick: { l: "l9", c: "" } }));
     eq([S.added, S.tasks[0].client, S.tasks[0].leadId], [[], "Karel Vondra", "l9"], "pick na lead v pipeline přebije jméno z přepisu");
+    /* jméno v přepisu nezaznělo: zapíše se jen k ručně vybranému klientovi, bez výběru nic nezaloží */
+    ({ S, f } = mk([{ id: "l9", name: "Karel Vondra", stage: "novy" }])); const xn = x("", [{ text: "Poslat nabídku", due: "2026-10-28" }]); xn.rec.pick = { l: "l9", c: "" }; await f(xn);
+    eq([S.added, S.tasks[0].client, S.tasks[0].leadId], [[], "Karel Vondra", "l9"], "bez jména v přepisu → k vybranému klientovi");
+    ({ S, f } = mk([])); let err = ""; try { await f(x("", [{ text: "Zavolat", due: "" }])) } catch (e) { err = e.message }
+    eq([err, S.added], ["nahrávka bez jména klienta", []], "bez jména a bez výběru → nic se nezaloží");
+  },
+  async "jméno v nahrávce nezaznělo → Přijmout až po výběru klienta"() {
+    const S = nrEnv(); S.api.nrQueue(...rec("g1", ""));
+    const txt = S.sheets[0].n.filter(n => n.t === "p").map(n => n.k.join("")).join(" | ");
+    assert(/klient nezazněl/.test(txt), "hlavička: " + txt);
+    await btn(S, "Přijmout").onclick(); await new Promise(r => setTimeout(r, 0));
+    eq([S.recs, S.deleted], [[], []], "bez výběru se nic nezapsalo ani nesmazalo"); assert(/vyber klienta/i.test(S.toasts.at(-1)), "upozornění: " + S.toasts.at(-1));
   },
   "termín v textu úkolu: zítra / dnes / den v týdnu / datum / čas"() {
     const T = run(HELP, {}, "{tkDeadline,nrWhen}"), b = "2026-10-26T18:45:00+01:00"; /* pondělí */

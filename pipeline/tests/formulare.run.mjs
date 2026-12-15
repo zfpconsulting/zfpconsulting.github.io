@@ -12,6 +12,8 @@ const CLIENTS = [
   { id: "l:2", name: "Petr Svoboda", rec: null, lead: { id: "L2", address: "Lipová 1, 614 00 Brno" } },
 ];
 /* smyšlení poradci (skuteční jsou v šifrovaném bloku appky) */
+/* klient se vybírá vyhledávacím polem: napíšu část jména (bez diakritiky) a kliknu na první výsledek */
+const pickClient = async (pg, q) => { await pg.fill("#frm-cid", q); await pg.click(".fl-sug .fl-opt:not(.mut) >> nth=0"); };
 const ADV = { firm: { name: "Testovací akademie, a.s.", seat: "Náměstí 1, 690 02 Břeclav", ico: "11112222" },
   list: [{ id: "a", short: "Adam Poradce", name: "Bc. Adam Poradce", ico: "12345678", code: "111111", phone: "+420700000001", email: "adam@example.cz" },
          { id: "b", short: "Bára Vedoucí", name: "Ing. Bára Vedoucí", ico: "87654321", code: "222222", phone: "+420700000002", email: "bara@example.cz" }] };
@@ -49,7 +51,7 @@ const T = {
   "první volba oficiální / volná forma; klient z karty, jeho smlouva vybere instituci i číslo": async () => {
     const { ctx, page, errors } = await open();
     eq(await page.textContent(".frm-top .seg button[aria-selected=true]"), "Oficiální formulář", "výchozí volba");
-    await page.selectOption("#frm-cid", "c:1");
+    await pickClient(page, "novakova");
     let s = await page.evaluate(() => F.state());
     eq([s.name, s.addr, s.birth, s.phone, s.email], ["Ing. Jana Nováková", "Květinová 5, 602 00 Brno", "7. 3. 1985", "774 222 617", "jana@example.cz"], "údaje z karty");
     await page.click(".mine .chip >> nth=0");
@@ -64,7 +66,7 @@ const T = {
   "volná forma: výpověď, otázka na odkupné, VS/SS jen když jsou vyplněné": async () => {
     const { ctx, page, errors } = await open();
     await mode(page, 1);
-    await page.selectOption("#frm-cid", "c:1");
+    await pickClient(page, "novakova");
     await page.fill(".group input[placeholder=XXXXXXXXXX]", "1234567890");
     let t = await page.evaluate(() => F.text());
     assert(t.includes("Allianz pojišťovna, a. s.\nKe Štvanici 656/3\n186 00 Praha 8"), "adresát Allianz");
@@ -73,13 +75,13 @@ const T = {
     assert(t.includes("Pojistník, nar. 7. 3. 1985, trvale bytem Květinová 5, 602 00 Brno"), "řádek klienta");
     assert(await page.isVisible("text=Je tam odkupné?"), "u pojišťovny je otázka na odkupné");
     await page.click(".frow:has-text('Je tam odkupné?') .seg button:text-is('Ano')");
-    await page.fill("input[placeholder='123456789/0800']", "19-2000145399/0800");
+    await page.fill("input[placeholder='123456789/0800'], input[placeholder='předčíslí-číslo/kód banky']", "19-2000145399/0800");
     await page.fill(".frow:has-text('Variabilní symbol') input", "9988");
     t = await page.evaluate(() => F.text());
     assert(t.includes("Případné odkupné prosím zašlete na:\nČíslo účtu: 19-2000145399/0800\nVS: 9988"), "odkupné s účtem a VS");
     assert(!t.includes("SS:"), "prázdné SS se nevypisuje");
     eq(await page.textContent(".frow .pst.ok"), "Číslo účtu sedí (kontrolní součet)", "platný účet");
-    await page.fill("input[placeholder='123456789/0800']", "19-2000145398/0800");
+    await page.fill("input[placeholder='123456789/0800'], input[placeholder='předčíslí-číslo/kód banky']", "19-2000145398/0800");
     assert((await page.textContent(".frow .pst.bad")).includes("neprošlo"), "překlep v účtu je vidět");
     eq(errors, [], "chyby"); await ctx.close();
   },
@@ -109,13 +111,12 @@ const T = {
   },
   "oficiální formulář: předvyplněné PDF (diakritika, odkupné), RČ se neukládá": async () => {
     const { ctx, page, errors } = await open();
-    await page.selectOption("#frm-cid", "c:1");
+    await pickClient(page, "novakova");
     await chipInst(page, "NN");
     await page.click(".flist .row-btn:has-text('Žádost o ukončení pojistné smlouvy')");
     await page.fill(".frow:has-text('Rodné číslo') input", "855307/1234");
-    await page.fill(".frow:has-text('Číslo smlouvy') input", "1234567890");
-    await page.click(".frow:has-text('Je tam odkupné?') .seg button:text-is('Ano')");
-    await page.fill("input[placeholder='123456789/0800']", "19-2000145399/0800");
+    await page.fill(".frow:has-text('Číslo pojistné smlouvy') input", "1234567890");
+    await page.fill("input[placeholder='123456789/0800'], input[placeholder='předčíslí-číslo/kód banky']", "19-2000145399/0800");
     await page.waitForFunction(() => F.filled().done.includes("account") && F.filled().done.includes("rc"), null, { timeout: 20000 });
     const done = await page.evaluate(() => F.filled().done);
     for (const k of ["cnum", "surname", "firstname", "rc", "birth", "streetcp", "psc", "city", "phone", "email", "account", "accpre", "bank"]) assert(done.includes(k), "předvyplněno " + k);
@@ -128,12 +129,12 @@ const T = {
     });
     eq(vals, ["Nováková", "Jana", "1234567890", "Brno", "19", "2000145399", "0800"], "hodnoty v PDF");
     assert(!("rc" in (await page.evaluate(() => LS.frm_state_v2))), "rodné číslo se do úložiště neukládá");
-    assert((await page.textContent(".pv-meta")).includes("Předvyplněno: číslo smlouvy"), "přehled předvyplněných údajů");
+    assert(/Vyplněno \d+ údaj/.test(await page.textContent(".pv-meta")), "přehled vyplněných údajů");
     eq(errors, [], "chyby"); await ctx.close();
   },
   "Conseq, ZFP Investments, ZFP WI: políčka po znacích, datum po částech, výplata u investic, dopsání do PDF bez polí": async () => {
     const { ctx, page, errors } = await open();
-    await page.selectOption("#frm-cid", "c:1");
+    await pickClient(page, "novakova");
     const read = names => page.evaluate(async names => {
       const b = await (await fetch(F.filled().url)).arrayBuffer(); const f = (await PDFLib.PDFDocument.load(b)).getForm();
       return names.map(n => { try { return f.getTextField(n).getText() || "" } catch (e) { return "?" } });
@@ -142,7 +143,7 @@ const T = {
     await chipInst(page, "ZFP Investments");
     await page.click(".flist .row-btn:has-text('Žádost o odkup podílových listů')");
     assert(!(await page.isVisible(".frow:has-text('Je tam odkupné?')")), "u investic se na odkupné neptá");
-    await page.fill("input[placeholder='123456789/0800']", "19-2000145399/0800");
+    await page.fill("input[placeholder='123456789/0800'], input[placeholder='předčíslí-číslo/kód banky']", "19-2000145399/0800");
     await page.waitForFunction(() => F.filled().done.includes("account") && F.filled().done.includes("date"), null, { timeout: 20000 });
     const d = new Date(), dd = String(d.getDate()).padStart(2, "0"), mm = String(d.getMonth() + 1).padStart(2, "0");
     eq(await read(["PRIEZVISKO  OBCHODNÉ MENO", "KRSTNÉ MENO", "Predcisli", "cislo uctu/iban", "kod banky/swift", "den", "mesiac", "rok"]), ["Nováková", "Jana", "19", "2000145399", "0800", dd, mm, String(d.getFullYear())], "odkup ZFPI");
@@ -167,7 +168,7 @@ const T = {
   },
   "poradce do sekce obchodní zástupce: volba poradce, nevyplňovat": async () => {
     const { ctx, page, errors } = await open();
-    await page.selectOption("#frm-cid", "c:1");
+    await pickClient(page, "novakova");
     await page.locator(".ipick .chip").filter({ hasText: /^Conseq\s*\d*$/ }).click();   /* Conseq investice, ne Conseq PS */
     await page.click(".flist .row-btn:has-text('Pokyn / Avízo')");
     const seg = ".frow:has-text('Poradce (obchodní zástupce)') .seg";
@@ -184,7 +185,7 @@ const T = {
     await page.waitForFunction(() => F.filled().done.includes("advname"), null, { timeout: 20000 });
     await page.waitForTimeout(300);
     eq((await read()).slice(1, 4), ["Ing. Bára Vedoucí", "87654321", "222222"], "druhý poradce");
-    assert((await page.textContent(".pst:has-text('kód 222222')")).includes("Ing. Bára Vedoucí"), "souhrn vybraného poradce");
+    eq(await page.getAttribute(seg + " button:text-is('Bára Vedoucí')", "aria-selected"), "true", "vybraný poradce je zvýrazněný");
     await page.click(seg + " button:text-is('Nevyplňovat')");
     await page.waitForFunction(() => !F.filled().done.includes("advname"), null, { timeout: 20000 });
     eq(await read(), ["", "", "", "", "", ""], "nevyplňovat");
@@ -226,7 +227,7 @@ const T = {
     for (const m of [0, 1]) {
       const { ctx: c2, page: p2, errors: e2 } = await open({ width: 390, height: 844 });
       if (m) await mode(p2, 1);
-      await p2.selectOption("#frm-cid", "c:1");
+      await pickClient(p2, "novakova");
       const ov = await p2.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert(ov <= 1, "vodorovné přetečení na telefonu: " + ov);
       eq(await smallTargets(p2, "#box button, #box input, #box select"), [], "malé dotykové cíle");
