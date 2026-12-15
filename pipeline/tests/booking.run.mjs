@@ -163,16 +163,17 @@ tests["Pipeline: kancelář obsadí jen osobní schůzka kolegy (online ne)"] = 
     dzOffice(ev("mine", 10, 0, 45, { place: "Brno, Trnitá 500/9" })),
     dzOffice(ev("off", 0, 0, 1440, { allDay: true }))], [true, false, false, true, false, false, false], "dzOffice");
 };
+/* první blok dne je od 10:00 (DZS.from = 600) */
 tests["Pipeline: volné bloky – kolega online neruší, kolega osobně = jen online, moje schůzka blok drží a po zrušení se uvolní"] = async function () {
   const { dzDaySlots } = pipelineFns();
   const hm = s => s.map(x => Math.floor(x.m / 60) + ":" + String(x.m % 60).padStart(2, "0") + (x.online ? "o" : ""));
   const free = evs => hm(dzDaySlots(key, evs)).slice(0, 3);
-  eq(free([]), ["8:30", "10:00", "11:30"], "bez událostí");
-  eq(free([ev("off", 10, 0, 45, { title: "JT: A (online)", place: "" })]), ["8:30", "10:00", "11:30"], "kolega online – nic se nemění");
-  eq(free([ev("off", 10, 0, 45, { place: "Brno, Trnitá 500/9" })]), ["8:30", "10:00o", "11:30"], "kolega osobně – 10:00 jen online");
+  eq(free([]), ["10:00", "11:30", "13:00"], "bez událostí");
+  eq(free([ev("off", 10, 0, 45, { title: "JT: A (online)", place: "" })]), ["10:00", "11:30", "13:00"], "kolega online – nic se nemění");
+  eq(free([ev("off", 10, 0, 45, { place: "Brno, Trnitá 500/9" })]), ["10:00o", "11:30", "13:00"], "kolega osobně – 10:00 jen online");
   const mine = ev("mine", 10, 0, 45);
-  eq(free([mine]), ["8:30", "11:30", "13:00"], "moje schůzka blok drží");
-  eq(hm(dzDaySlots(key, [mine], true)).slice(0, 3), ["8:30", "10:00", "11:30"], "bez mojí schůzky (kandidát na uvolnění) je blok zpět");
+  eq(free([mine]), ["11:30", "13:00", "14:30"], "moje schůzka blok drží");
+  eq(hm(dzDaySlots(key, [mine], true)).slice(0, 3), ["10:00", "11:30", "13:00"], "bez mojí schůzky (kandidát na uvolnění) je blok zpět");
 };
 
 let ok = 0, bad = 0;
