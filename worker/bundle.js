@@ -57,7 +57,7 @@ globalThis.PushCrypto=api;
    /t/<kód> (rezervace) a /d/<kód> (dotazník): stránku s náhledem (og:image se jménem) a okamžitým přesměrováním na dotazník v Pipeline.
    KV klíče: adv:<kód> (údaje z odkazu) · advmail:<e-mail> (kód poradce) · advimg:<druh>:<kód> (JPEG v base64) · advrl:<e-mail>:<den>
              vapid · subs:<e-mail> · rem:<e-mail> · users (seznam e-mailů / dev:<id> s připomínkami) · rl:<e-mail>:<minuta> · rd:<e-mail>:<den>
-             dev:<id> (odběr zařízení jiné appky) · rem:dev:<id> · dsd:<id>:<den> (okamžitá odeslání) */
+             dev:<id> (odběr zařízení jiné appky) · rem:dev:<id> · dsd:<id>:<den> (okamžitá odeslání) · ffh:<ID nahrávky> (webhook Fireflies už spustil úlohu) */
 const PC=globalThis.PushCrypto;
 const ORIGINS=["https://zfpconsulting.github.io"];
 const DEV_APPS={skola:{origin:"https://kudla2002.github.io",days:45,max:300}};
@@ -152,9 +152,35 @@ async function advImage(env,p){
   if(!b64)return new Response("Obrázek neexistuje",{status:404,headers:{"Content-Type":"text/plain; charset=utf-8"}});
   return new Response(unb64(b64),{status:200,headers:{"Content-Type":"image/jpeg","Cache-Control":"public, max-age=86400"}})}
 
+/* Fireflies webhook (V2, událost meeting.transcribed) → hned spustí naplánovanou úlohu Claude přes její API spouštěč.
+   Prostředník obsah přepisu nevidí ani nestahuje – dál posílá jen ID nahrávky. Podpis webhooku se ověřuje (HMAC-SHA256),
+   každé ID se spouští jen jednou (KV ffh:<id>, 30 dní; při chybě spuštění se klíč smaže, ať to Fireflies zkusí znovu).
+   Tajné hodnoty jsou jen v nastavení workeru (Settings → Variables and Secrets), ne v repozitáři:
+   FF_HOOK_SECRET (Signing Secret webhooku ve Fireflies) · ROUTINE_URL + ROUTINE_TOKEN (API spouštěč úlohy na claude.ai/code/routines) */
+const ROUTINE_RE=/^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/trig_[A-Za-z0-9]+\/fire$/;
+const R=(x,st=200)=>new Response(JSON.stringify(x),{status:st,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+async function hmacHex(secret,body){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(body)))].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function ffHook(req,env){
+  if(!env.FF_HOOK_SECRET||!env.ROUTINE_TOKEN||!ROUTINE_RE.test(String(env.ROUTINE_URL||"")))return R({error:"config"},503);
+  const t=await req.text();if(t.length>10000)return R({error:"big"},413);
+  const sig=String(req.headers.get("X-Hub-Signature")||"").trim().replace(/^sha256=/i,"").toLowerCase();
+  if(!same(sig,await hmacHex(env.FF_HOOK_SECRET,t)))return R({error:"sig"},401);
+  let b;try{b=JSON.parse(t)}catch(e){return R({error:"json"},400)}
+  const ev=String(b.event||b.eventType||""),id=String(b.meeting_id||b.meetingId||"");
+  if(!/transcri/i.test(ev))return R({ok:true,skip:"event"});
+  if(!/^[A-Za-z0-9_-]{6,64}$/.test(id))return R({error:"id"},400);
+  const key="ffh:"+id;if(await env.KV.get(key))return R({ok:true,dup:true});
+  await env.KV.put(key,String(Date.now()),{expirationTtl:2592000});
+  let st=0;try{const r=await fetch(env.ROUTINE_URL,{method:"POST",headers:{"Authorization":"Bearer "+env.ROUTINE_TOKEN,"anthropic-version":"2023-06-01","Content-Type":"application/json"},
+    body:JSON.stringify({text:"Webhook Fireflies: nová nahrávka, meeting_id "+id+". Zpracuj tuto nahrávku (a případně další nezpracované)."})});st=r.status}catch(e){}
+  if(st<200||st>=300){await env.KV.delete(key);return R({error:"routine",st},st===429?429:502)}
+  return R({ok:true})}
+
 async function handle(req,env){
   const o=req.headers.get("Origin")||"",u=new URL(req.url),p=u.pathname.replace(/\/+$/,"")||"/";
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(o)});
+  if(p==="/ff/hook"&&req.method==="POST")return ffHook(req,env);
   if(req.method==="GET"&&p==="/vapid")return J(o,{pub:(await vapid(env)).pub});
   if(req.method==="GET"&&p==="/")return J(o,{ok:true,service:"zfp-push"});
   if(req.method==="GET"){const q=/^\/(t|d)\/([a-z0-9-]{3,40})$/.test(p),i=/^\/i\/(termin|dotaznik)\/([a-z0-9-]{3,40})\.jpg$/.test(p);

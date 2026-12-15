@@ -144,4 +144,25 @@ const xs=await (await getRaw("/t/xss-0000")).text();
 ok(!xs.includes("<script>alert")&&!/<\/script><script/.test(xs),"odkazy: jméno se do stránky vkládá escapované");
 for(let i=0;i<30;i++)await call("/adv/publish",{body:good,tok:"tok-vk"});
 ok((await call("/adv/publish",{body:good,tok:"tok-vk"})).st===429,"odkazy: denní omezení zveřejňování");
+
+/* Fireflies webhook → spuštění úlohy Claude (jen ID nahrávky, ověřený podpis, každé ID jednou) */
+{const fired=[];let rst=200;const f0=globalThis.fetch;
+  globalThis.fetch=async(u,o={})=>{if(String(u).startsWith("https://api.anthropic.com/")){fired.push({u:String(u),h:o.headers,b:JSON.parse(o.body)});return new Response("{}",{status:rst})}return f0(u,o)};
+  const E={...env,FF_HOOK_SECRET:"tajne-ff",ROUTINE_URL:"https://api.anthropic.com/v1/claude_code/routines/trig_01ABC/fire",ROUTINE_TOKEN:"sk-ant-oat01-x"};
+  const sign=(b,k="tajne-ff")=>"sha256="+crypto.createHmac("sha256",k).update(b).digest("hex");
+  const hook=async(obj,{sig,e=E}={})=>{const b=JSON.stringify(obj);const r=await W.fetch(new Request("https://zfp-push.x.workers.dev/ff/hook",{method:"POST",headers:{"Content-Type":"application/json","X-Hub-Signature":sig===undefined?sign(b):sig},body:b}),e);return {st:r.status,j:await r.json().catch(()=>null)}};
+  const ev={event:"meeting.transcribed",timestamp:1,meeting_id:"01MABCDEF123"};
+  ok((await hook(ev,{sig:"sha256=00"})).st===401&&(await hook(ev,{sig:""})).st===401&&fired.length===0,"Fireflies: bez platného podpisu se úloha nespustí");
+  ok((await hook(ev,{sig:sign(JSON.stringify(ev),"jine")})).st===401&&fired.length===0,"Fireflies: podpis jiným tajemstvím neprojde");
+  ok((await hook(ev,{e:{...E,ROUTINE_URL:"https://evil.example/fire"}})).st===503&&fired.length===0,"Fireflies: úloha se spouští jen na api.anthropic.com");
+  const h1=await hook(ev);
+  ok(h1.st===200&&fired.length===1&&fired[0].u===E.ROUTINE_URL&&fired[0].h.Authorization==="Bearer sk-ant-oat01-x"&&fired[0].h["anthropic-version"]&&fired[0].b.text.includes("01MABCDEF123"),"Fireflies: nová nahrávka spustí úlohu s ID nahrávky");
+  ok(Object.keys(fired[0].b).join()==="text"&&fired[0].b.text.length<200,"Fireflies: do úlohy jde jen krátká zpráva s ID, žádná data klienta");
+  ok((await hook({...ev,timestamp:2})).j.dup===true&&fired.length===1,"Fireflies: opakované doručení stejné nahrávky úlohu nespustí podruhé");
+  ok((await hook({...ev,meeting_id:"01MOTHER0001",event:"meeting.summarized"})).j.skip==="event"&&fired.length===1,"Fireflies: jiné události (shrnutí) se ignorují");
+  ok((await hook({...ev,meeting_id:"../x"})).st===400&&fired.length===1,"Fireflies: neplatné ID se odmítne");
+  rst=429;const h2=await hook({...ev,meeting_id:"01MRATE00001"});
+  ok(h2.st===429&&!store.has("ffh:01MRATE00001"),"Fireflies: při limitu spouštění vrátí 429 a nic si nepamatuje (Fireflies to zkusí znovu)");
+  rst=200;ok((await hook({...ev,meeting_id:"01MRATE00001"})).st===200&&fired.length===3,"Fireflies: opakovaný pokus po chybě projde");
+  globalThis.fetch=f0}
 console.log(`\n${pass} prošlo, ${fail} selhalo`);if(fail)process.exit(1);
