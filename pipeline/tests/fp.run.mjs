@@ -1300,7 +1300,7 @@ tests["oddělené finance páru: každý vlastní plán (cash flow, majetek, cí
   eq(b.odd.map(o => o.cile.join("|")), ["Dovolená:100000|Auto:500000", "Dovolená:100000"], "cíle: vlastní + polovina společného");
   eq(b.odd.map(o => o.renta), [40000, 30000], "renta každého zvlášť");
   eq(b.odd.map(o => o.cf), [30000, 20000], "cash flow z vlastních příjmů a výdajů");
-  assert(/^t,h,a,o0p,o1p,kat0/.test(b.g) && /o0z,o1z,e$/.test(b.g) && b.kat > 0, "pořadí slidů: úvod společně → plány → pojištění oba → … → realizace každého: " + b.g);
+  assert(/^t,h,a,o0p,o1p,au,kat0/.test(b.g) && /o0z,o1z,e$/.test(b.g) && b.kat > 0, "pořadí slidů: úvod společně → plány → pojištění oba → … → realizace každého: " + b.g);
   assert(/Petr: Zřízení/.test(b.mail) && /Jana: Zřízení/.test(b.mail), "shrnutí mailem za každého");
   eq(errors, [], "chyby v konzoli"); await ctx.close();
 };
