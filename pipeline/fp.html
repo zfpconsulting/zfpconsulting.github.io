@@ -5383,14 +5383,14 @@ function autoSlide(){
    `<div class="card" style="left:80px;top:170px;width:700px;height:670px"></div><div class="card" style="left:820px;top:170px;width:700px;height:670px"></div>
    <div style="position:absolute;left:112px;top:192px;font-size:18px;font-weight:900;letter-spacing:1.5px" class="o">AUTO</div>
    <div style="position:absolute;left:852px;top:192px;font-size:18px;font-weight:900;letter-spacing:1.5px;opacity:${fr>=2?1:.45}" class="o">PŘÍJEM</div>
-   <div class="k" data-k="auL" style="position:absolute;left:100px;top:218px;width:660px;height:310px">${carScene(fr===0)}</div>
-   <div class="k" data-k="auR" style="position:absolute;left:860px;top:218px;width:640px;height:310px">${person(fr<2?"pre":fr===2?"play":"post")}</div>`+
-   txt("a1",fr>=1,112,548,640,"font-size:58px;font-weight:900",`≈${NB}740${NB}Kč <span style="font-size:30px;font-weight:400" class="mut">/ měsíc</span>`)+
-   txt("a2",fr>=1,112,626,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`průměrné havarijní pojištění osobního auta, zhruba 8${NB}900${NB}Kč ročně`)+
-   txt("a3",fr>=1,112,706,640,"font-size:23px;font-weight:700;line-height:1.35",`Každé <span class="o">11.</span> ojeté auto v inzerci má za sebou totální škodu.`)+
-   txt("b1",fr>=3,852,548,640,"font-size:58px;font-weight:900",`≈${NB}1${NB}010${NB}Kč <span style="font-size:30px;font-weight:400" class="mut">/ měsíc</span>`)+
-   txt("b2",fr>=3,852,626,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`průměrné pojistné na jednu smlouvu životního pojištění (včetně investičních), zhruba 12${NB}100${NB}Kč ročně`)+
-   txt("b3",fr>=3,852,706,640,"font-size:23px;font-weight:700;line-height:1.35",`Invalidní důchod dnes pobírá <span class="o">419${NB}tisíc</span> lidí.`)+
+   <div class="k" data-k="auL" style="position:absolute;left:100px;top:218px;width:660px;height:380px"><div data-3d="car" data-mode="${fr===0?"play":"post"}" style="position:absolute;inset:0;border-radius:8px;overflow:hidden"><div style="position:absolute;left:0;top:35px">${carScene(fr===0)}</div></div></div>
+   <div class="k" data-k="auR" style="position:absolute;left:860px;top:218px;width:640px;height:380px"><div data-3d="person" data-mode="${fr<2?"pre":fr===2?"play":"post"}" style="position:absolute;inset:0;border-radius:8px;overflow:hidden"><div style="position:absolute;left:0;top:35px">${person(fr<2?"pre":fr===2?"play":"post")}</div></div></div>`+
+   txt("a1",fr>=1,112,610,640,"font-size:58px;font-weight:900",`≈${NB}740${NB}Kč <span style="font-size:30px;font-weight:400" class="mut">/ měsíc</span>`)+
+   txt("a2",fr>=1,112,684,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`průměrné havarijní pojištění osobního auta, zhruba 8${NB}900${NB}Kč ročně`)+
+   txt("a3",fr>=1,112,752,640,"font-size:23px;font-weight:700;line-height:1.35",`Každé <span class="o">11.</span> ojeté auto v inzerci má za sebou totální škodu.`)+
+   txt("b1",fr>=3,852,610,640,"font-size:58px;font-weight:900",`≈${NB}1${NB}010${NB}Kč <span style="font-size:30px;font-weight:400" class="mut">/ měsíc</span>`)+
+   txt("b2",fr>=3,852,684,640,"font-size:19px;line-height:1.4;color:#b4b4b4",`průměrné pojistné na jednu smlouvu životního pojištění (včetně investičních), zhruba 12${NB}100${NB}Kč ročně`)+
+   txt("b3",fr>=3,852,752,640,"font-size:23px;font-weight:700;line-height:1.35",`Invalidní důchod dnes pobírá <span class="o">419${NB}tisíc</span> lidí.`)+
    `<div class="foot">Zdroje: Suri (průměr smluv sjednaných 2025–26), Cebia, Česká asociace pojišťoven (2025), ČSSZ (03/2026). Jsou to průměry, vaše pojistné se liší.</div>`}));
 }
 /* JAK FUNGUJE POJIŠTĚNÍ INVALIDITY (5 kliků): dnes → propad při invaliditě → pojistka vyplatí balík → balík v rentiérském portfoliu se rozpouští v měsíční rentě → renta dorovná příjem.
@@ -6155,6 +6155,16 @@ function compute(){try{RP=null;
   /* všechny slidy životního pojištění vynechané → přepočítat plán bez životka (slidy ŽP zůstanou ve výčtu, jen přeskočené) */
   if(zpVynechano()){const I2=withHypo(inp());I2.bez_zp=true;R=computeR(I2);hypoCheck(R,inp());FR=buildFrames(I2,R);markSkip(FR)}}catch(e){console.error(e);FR=[{g:"err",h:`<div style="padding:60px;font-size:28px;color:#E07A35">Chyba ve vstupech: ${esc(e.message)}</div>`,lbl:"Chyba"}]}}
 function scaleStage(boxEl,stageEl){const w=boxEl.clientWidth;stageEl.style.transform=`scale(${w/1600})`}
+/* 3D animace (au3d.js + přibalený three.js): načte se, jakmile plán obsahuje slide „Auto vs. příjem“, a nasadí se na prvky [data-3d] zobrazeného snímku.
+   SVG pod ním zůstává jako záloha – náhledy, tisk a PPTX ho používají vždy, a když 3D nejde (bez WebGL, chyba načtení), zůstane vidět. */
+let AU3D=null;
+function au3dMount(stage){try{
+  if(!AU3D&&FR.some(f=>f.g==="au"))AU3D=import("./au3d.js?v=2").catch(e=>{console.warn("3D animace se nenačetly",e);return null});
+  if(!AU3D||!stage||!stage.querySelectorAll)return;
+  const els=[...stage.querySelectorAll(".sl:not(.leave) [data-3d]")].filter(e=>!e._c3);if(!els.length)return;
+  const still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  AU3D.then(m=>{if(!m)return;els.forEach(el=>{if(el._c3||!el.isConnected)return;try{const c=m.mount(el,el.dataset["3d"],el.dataset.mode);if(!c)return;el._c3=c;
+    const t0=el.dataset.mode==="play"&&!still?0:c.end;c.renderAt(t0);const svg=el.querySelector("svg");if(svg)svg.style.visibility="hidden";c.start(t0)}catch(e){console.warn("3D animace",e)}})})}catch(e){console.warn(e)}}
 function show(stageEl,i,animate){
   const f=FR[i];if(!f)return;
   const old=stageEl.querySelector(".sl:not(.leave)"),prevI=stageEl._i;stageEl._i=i;
@@ -6174,10 +6184,11 @@ function show(stageEl,i,animate){
     kids.forEach((c,ix)=>{if(c.dataset.k)return;let a=null;for(let j=ix+1;j<kids.length;j++){const k=kids[j].dataset.k;if(k&&oldK[k]){a=oldK[k];break}}old.insertBefore(c,a);
       if(!still&&c.nodeType===1&&!oldHtml.has(c.outerHTML)){c.classList.add("tin","tin"+fx);c.style.animationDelay=Math.min(nn++*55,440)+"ms";if(fx===1)c.style.setProperty("--dx",(back?44:-44)+"px")}});
     if(!still){const sw=document.createElement("div");sw.className="sweep"+(back?" back":"");sw.addEventListener("animationend",()=>sw.remove());old.appendChild(sw)}
-    return}
+    au3dMount(stageEl);return}
   const el=document.createElement("div");el.className="sl";el.dataset.g=f.g;el.innerHTML=f.h;
   if(old&&animate!==false){el.classList.add("enter");stageEl.appendChild(el);requestAnimationFrame(()=>requestAnimationFrame(()=>{el.classList.remove("enter");old.classList.add("leave");setTimeout(()=>old.remove(),700)}))}
   else{stageEl.innerHTML="";stageEl.appendChild(el)}
+  au3dMount(stageEl);
 }
 const POJV=I=>((I&&I.pojisteni)||{}).pojistovna||"",KOOPI=I=>["koop","uniqa","allianz","generali","csob","cpp"].includes(POJV(I));
 const POJ_INFO={nn:{n:"NN Orange Risk",logo:()=>NN_LOGO,alt:"NN",zdroj:"závazná je modelace ve Stele",sleva:"Sleva za výši pojistného"},koop:{n:"Kooperativa FLEXI",logo:()=>KOOP_LOGO,alt:"Kooperativa",zdroj:"závazná je kalkulace v KoopLife",sleva:"Sleva za komplexní rozsah"},uniqa:{n:"UNIQA Život & radost",logo:()=>UNIQA_LOGO,alt:"UNIQA",zdroj:"závazná je kalkulace v UniPoint",sleva:"Sleva za výši pojistného"},allianz:{n:"Allianz ŽIVOT",logo:()=>ALLIANZ_LOGO,alt:"Allianz",zdroj:"závazná je kalkulace v Allfa",sleva:"Sleva za počet připojištění"},generali:{n:"Generali Bel Mondo 20",logo:()=>GENERALI_LOGO,alt:"Generali",zdroj:"závazná je kalkulace v LISA",sleva:"Sleva za propojištěnost"},csob:{n:"ČSOB Náš život",logo:()=>CSOB_LOGO,alt:"ČSOB",zdroj:"závazná je kalkulace v Zeus",sleva:"Sleva za výši pojistné částky"},cpp:{n:"ČPP NEON Life",logo:()=>CPP_LOGO,alt:"ČPP",zdroj:"závazná je kalkulace v SUS Plus",sleva:"Sleva za výši pojistného a PČ"}};
