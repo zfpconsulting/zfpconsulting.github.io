@@ -127,7 +127,7 @@ label.f .pv{min-height:var(--h-m);display:flex;align-items:center;font-size:var(
 .present .pc{position:absolute;right:14px;bottom:10px;color:#666;font-size:var(--fs-xs);z-index:5;cursor:default}
 .present .px{position:absolute;right:12px;top:10px;z-index:5;background:rgba(255,255,255,.1);color:#ccc}
 .present .psn{position:absolute;right:86px;top:10px;z-index:5;background:rgba(255,255,255,.1);color:#999;transition:background .2s,color .2s,box-shadow .3s}
-.present .psn.on{color:#F37520;background:rgba(243,117,32,.14)}.present .psn.err{color:#e5383b}
+.present .psn.on{color:#F37520;background:rgba(243,117,32,.14)}.present .psn.err{color:#e5383b}.present .psn.warn{color:#f5b041;background:rgba(245,176,65,.16)}
 .present .psn.hit{animation:psnHit .6s ease-out}@keyframes psnHit{0%{box-shadow:0 0 0 0 rgba(243,117,32,.9)}100%{box-shadow:0 0 0 16px rgba(243,117,32,0)}}
 .present .psn svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 /* shrnutí mailem (sheet) a vstupní dotazník přes celé okno */
@@ -6395,43 +6395,71 @@ let tx0=null;$("#pres").addEventListener("touchstart",e=>tx0=e.touches[0].client
 /* ================= Lusknutí prsty → další slide =================
    Mikrofon běží jen v režimu prezentace a jen po zapnutí (tlačítko „Lusk“ vpravo nahoře nebo klávesa L); volba se pamatuje v tomhle prohlížeči.
    Zvuk se nikam neposílá ani neukládá – jen se v prohlížeči měří hlasitost vysokých tónů.
-   Lusknutí (i tlesknutí) = krátký ostrý zvuk s vysokými frekvencemi: prudký náběh, doznění do ~20 ms a výrazně hlasitější než cokoli za poslední 1,5 s.
-   Řeč (souvislé slabiky), kroky ani ťuknutí do stolu (hluboký tón) ho nespustí. */
+   Zvuk se vyhodnocuje přímo ve zvukovém vlákně (AudioWorklet), každé 4ms okénko právě jednou – nezáleží na tom, jak rychle se kreslí obrazovka
+   (dřív se četlo při každém snímku obrazovky a při zatížení nebo úsporném režimu se lusknutí „protáhlo mezi snímky“).
+   Lusknutí (i tlesknutí) = krátký ostrý zvuk s vysokými frekvencemi: prudký náběh, doznění do ~20 ms a výrazně hlasitější než řeč/hluk za poslední 1,2 s.
+   Nepovedené lusknutí se do „pozadí“ nepočítá, takže hned další pokus projde. Řeč, kroky, ťuknutí do stolu ani psaní na klávesnici ho nespustí. */
+function snapDet(sr){
+  /* 2. řád high-pass ~1,5 kHz (RBJ biquad) – lusknutí má většinu energie nad 1,5 kHz, řeč a ťuknutí do stolu níž */
+  const w=2*Math.PI*1500/sr,cs=Math.cos(w),al=Math.sin(w)/(2*.7071),a0=1+al;
+  const B0=(1+cs)/2/a0,B1=-(1+cs)/a0,B2=B0,A1=-2*cs/a0,A2=(1-al)/a0;
+  let x1=0,x2=0,y1=0,y2=0;
+  const bl=Math.max(32,Math.round(sr*.004)),R=512,E=new Float32Array(R),F=new Float32Array(R),I=new Uint8Array(R);
+  const BG=Math.round(1.2*sr/bl),CD=Math.round(.7*sr/bl);
+  let acc=0,acc0=0,cnt=0,t=0,noise=0,nb=[],last=-1e9,imp=[];
+  function evalBlock(){
+    const c=t-8;if(c<30)return 0;
+    const e=k=>E[(k+R)%R],Ec=e(c);
+    if(!(Ec>=e(c-1)&&Ec>=e(c-2)&&Ec>e(c+1)&&Ec>e(c+2)))return 0;           /* lokální špička */
+    if(Ec<Math.max(3e-5,noise*15))return 0;                                  /* nad šumem místnosti */
+    const pre=(e(c-6)+e(c-5)+e(c-4)+e(c-3))/4,post=(e(c+5)+e(c+6)+e(c+7))/3;
+    if(pre>Ec*.25||post>Ec*.3)return 0;                                     /* prudký náběh, rychlé doznění (~20 ms) */
+    for(let k=c-1;k<=c+3;k++)I[(k+R)%R]=1;                                   /* impulz – nezapočítává se do pozadí */
+    while(imp.length&&imp[0]<c-BG)imp.shift();const nImp=imp.length;imp.push(c);
+    if(c-last<CD)return 0;
+    if(Ec<F[(c+R)%R]*.25)return 0;                                           /* převažují vysoké tóny – ne bouchnutí */
+    if(nImp>=3)return 0;                                                     /* série cvaků (psaní na klávesnici, cinkání) */
+    let m=0;for(let k=Math.max(0,c-BG);k<c-2;k++){const j=(k+R)%R;if(!I[j]&&E[j]>m)m=E[j]}
+    if(Ec<m*2)return 0;                                                      /* 2× hlasitější než řeč/hluk za poslední 1,2 s */
+    last=c;return 1}
+  return function(x){let hit=0;
+    for(let i=0;i<x.length;i++){const s=x[i],y=B0*s+B1*x1+B2*x2-A1*y1-A2*y2;x2=x1;x1=s;y2=y1;y1=y;acc+=y*y;acc0+=s*s;
+      if(++cnt===bl){const j=t%R;E[j]=acc/bl;F[j]=acc0/bl;I[j]=0;acc=acc0=0;cnt=0;
+        nb.push(E[j]);if(nb.length===25){nb.sort((a,b)=>a-b);const md=Math.max(1e-10,nb[12]);noise=!noise||md<noise?md:noise*1.03;nb=[]}
+        t++;hit|=evalBlock()}}
+    return hit}}
 const SNAP={on:false,busy:false};
 function snapPref(){try{return localStorage.getItem("fp_snap")==="1"}catch(e){return false}}
 function snapSave(v){try{localStorage.setItem("fp_snap",v?"1":"0")}catch(e){}}
-function snapUI(){const b=$("#psn");if(!b)return;b.classList.toggle("on",!!SNAP.on);b.querySelector("span").textContent=SNAP.on?"Lusk zap.":"Lusk"}
+function snapUI(){const b=$("#psn");if(!b)return;const ok=SNAP.on&&SNAP.ctx&&SNAP.ctx.state==="running";b.classList.toggle("on",!!SNAP.on);b.classList.toggle("warn",!!SNAP.on&&!ok);
+  b.querySelector("span").textContent=!SNAP.on?"Lusk":ok?"Lusk zap.":"Lusk – klepni";b.title=!SNAP.on?"Lusknutím prstů přepneš na další slide (klávesa L)":ok?"Poslouchám – lusknutím přepneš na další slide (vypnout: L)":"Prohlížeč pozastavil mikrofon – klepni kamkoli do prezentace"}
 function snapToggle(){if(SNAP.on){snapStop();snapSave(false)}else snapStart().then(ok=>snapSave(ok))}
-async function snapStart(){if(SNAP.on||SNAP.busy)return SNAP.on;SNAP.busy=true;
+/* Zvukový kontext se zakládá hned v kliknutí (před dotazem na mikrofon) – Safari jinak po povolení mikrofonu nechá kontext pozastavený a lusknutí tiše nefunguje. */
+async function snapStart(){if(SNAP.on||SNAP.busy)return SNAP.on;SNAP.busy=true;let ctx=null,st=null;
   try{const md=navigator.mediaDevices;if(!md||!md.getUserMedia)throw new Error("mikrofon není k dispozici");
-    const st=await md.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    const AC=window.AudioContext||window.webkitAudioContext,ctx=new AC(),src=ctx.createMediaStreamSource(st);
-    const hp=ctx.createBiquadFilter();hp.type="highpass";hp.frequency.value=2000;hp.Q.value=.7;
-    const a1=ctx.createAnalyser(),a0=ctx.createAnalyser();a1.fftSize=a0.fftSize=4096;a1.smoothingTimeConstant=a0.smoothingTimeConstant=0;src.connect(hp);hp.connect(a1);src.connect(a0);
-    if(ctx.state!=="running"){try{await ctx.resume()}catch(e){}}
-    Object.assign(SNAP,{on:true,st,ctx,a1,a0,b1:new Float32Array(4096),b0:new Float32Array(4096),bl:Math.max(64,Math.round(ctx.sampleRate*.004)),noise:null,hist:[],last:0,hits:0});
-    snapUI();snapLoop();return true}
-  catch(e){console.warn("lusknutí:",e);const b=$("#psn");if(b){b.classList.add("err");b.title="Mikrofon není povolený – povol ho v prohlížeči a zkus to znovu";setTimeout(()=>b.classList.remove("err"),2500)}return false}
+    const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();const rs=ctx.resume&&ctx.resume().catch(()=>{});
+    st=await md.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=ctx.createMediaStreamSource(st),onHit=()=>snapHit();let node=null;
+    if(ctx.audioWorklet&&window.AudioWorkletNode){try{
+      const url=URL.createObjectURL(new Blob([snapDet.toString()+';class P extends AudioWorkletProcessor{constructor(){super();this.d=snapDet(sampleRate)}process(i){const x=i[0]&&i[0][0];if(x&&this.d(x))this.port.postMessage(1);return true}}registerProcessor("fp-snap",P)'],{type:"application/javascript"}));
+      await ctx.audioWorklet.addModule(url);URL.revokeObjectURL(url);
+      node=new AudioWorkletNode(ctx,"fp-snap",{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:1,channelCountMode:"explicit"});node.port.onmessage=onHit}catch(e){console.warn("lusknutí: AudioWorklet nejde, použiju záložní režim",e);node=null}}
+    if(!node){const d=snapDet(ctx.sampleRate);node=ctx.createScriptProcessor(2048,1,1);node.onaudioprocess=ev=>{if(d(ev.inputBuffer.getChannelData(0)))onHit()}}
+    src.connect(node);const mute=ctx.createGain();mute.gain.value=0;node.connect(mute);mute.connect(ctx.destination);   /* napojení na výstup (ztlumené), jinak některé prohlížeče uzel nespouští */
+    await rs;if(ctx.state!=="running"){try{await ctx.resume()}catch(e){}}
+    Object.assign(SNAP,{on:true,st,ctx,src,node,mute});
+    ctx.onstatechange=()=>{snapUI();if(SNAP.on&&SNAP.ctx===ctx&&ctx.state!=="running"&&ctx.state!=="closed")ctx.resume().catch(()=>{})};
+    st.getAudioTracks().forEach(t=>t.onended=()=>{if(SNAP.on&&SNAP.st===st){snapStop();if($("#pres").classList.contains("on"))snapStart()}});   /* odpojený/přepnutý mikrofon → znovu */
+    snapUI();return true}
+  catch(e){console.warn("lusknutí:",e);try{st&&st.getTracks().forEach(t=>t.stop())}catch(x){}try{ctx&&ctx.close()}catch(x){}
+    const b=$("#psn");if(b){b.classList.add("err");b.title="Mikrofon není povolený – povol ho v prohlížeči a zkus to znovu";setTimeout(()=>b.classList.remove("err"),2500)}return false}
   finally{SNAP.busy=false}}
-function snapStop(){if(!SNAP.on)return;SNAP.on=false;cancelAnimationFrame(SNAP.raf);try{SNAP.st.getTracks().forEach(t=>t.stop())}catch(e){}try{SNAP.ctx.close()}catch(e){}snapUI()}
-function snapLoop(){if(!SNAP.on)return;SNAP.raf=requestAnimationFrame(snapLoop);
-  const S=SNAP,{a1,a0,b1,b0,bl}=S;a1.getFloatTimeDomainData(b1);a0.getFloatTimeDomainData(b0);
-  const n=Math.floor(b1.length/bl),E=new Float32Array(n),E0=new Float32Array(n);
-  for(let i=0;i<n;i++){let x=0,y=0;for(let j=i*bl,k=j+bl;j<k;j++){x+=b1[j]*b1[j];y+=b0[j]*b0[j]}E[i]=x/bl;E0[i]=y/bl}
-  const now=performance.now(),md=[...E].sort((x,y)=>x-y)[n>>1];S.noise=Math.max(1e-9,S.noise==null||md<S.noise?md:S.noise*1.002);   /* hladina šumu: sledování minima (řeč ji nevytáhne nahoru) */
-  let p=0;for(let i=1;i<n;i++)if(E[i]>E[p])p=i;
-  /* historie hlasitosti: okno má ~85 ms, takže pro srovnání se berou jen snímky starší než 120 ms (už neobsahují tenhle zvuk) */
-  S.hist.push([now,E[p]]);while(S.hist.length&&S.hist[0][0]<now-1600)S.hist.shift();
-  if(now-S.last<900)return;
-  const pre=p-3,post=p+5;if(pre<3||post+2>=n)return;                       /* špička potřebuje okolí: 12–24 ms před a 20–32 ms po */
-  const Ep=E[p];if(Ep<Math.max(1e-4,S.noise*20))return;                      /* nad šumem místnosti */
-  let a=0,b=0;for(let i=pre-3;i<=pre;i++)a+=E[i];for(let i=post;i<=post+2;i++)b+=E[i];a/=4;b/=3;
-  if(a>Ep*.2||b>Ep*.2)return;                                               /* prudký náběh a rychlé doznění */
-  if(Ep<E0[p]*.3)return;                                                    /* převažují vysoké tóny – ne ťuknutí do stolu */
-  let m=0;for(const [t,v] of S.hist)if(t<now-120&&v>m)m=v;if(Ep<m*2)return;  /* aspoň 2× hlasitější než cokoli za poslední 1,5 s (souhlásky „t“, „k“ v řeči) */
-  S.last=now;S.hits++;S.hist=[];snapHit()}
+function snapStop(){if(!SNAP.on)return;SNAP.on=false;const{st,ctx,node,src}=SNAP;try{node.port&&(node.port.onmessage=null);node.onaudioprocess=null;src.disconnect();node.disconnect()}catch(e){}try{st.getTracks().forEach(t=>{t.onended=null;t.stop()})}catch(e){}try{ctx.onstatechange=null;ctx.close()}catch(e){}SNAP.ctx=null;snapUI()}
+/* Pozastavený zvuk (Safari po přepnutí okna, zamčení, sluchátka) se obnoví při prvním klepnutí/klávese nebo návratu do okna. */
+function snapWake(){if(SNAP.on&&SNAP.ctx&&SNAP.ctx.state!=="running")SNAP.ctx.resume().then(snapUI,()=>{})}
+["pointerdown","keydown","touchend"].forEach(ev=>document.addEventListener(ev,snapWake,true));document.addEventListener("visibilitychange",()=>{if(!document.hidden)snapWake()});
 function snapHit(){const b=$("#psn");if(b){b.classList.remove("hit");void b.offsetWidth;b.classList.add("hit")}if($("#pres").classList.contains("on"))go(1)}
-$("#psn").onclick=e=>{e.stopPropagation();snapToggle()};
+$("#psn").onclick=e=>{e.stopPropagation();if(SNAP.on&&SNAP.ctx&&SNAP.ctx.state!=="running")snapWake();else snapToggle()};
 /* ================= Skript k prezentaci (tlačítko „Skript“) =================
    Ke každému slidu: cíl slidu, co říct (s čísly klienta), otázka na souhlas a nejčastější námitka.
    Jen pro poradce – v režimu Prezentovat se nezobrazuje (klient vidí obrazovku); pro druhý monitor „Otevřít v okně“. */
