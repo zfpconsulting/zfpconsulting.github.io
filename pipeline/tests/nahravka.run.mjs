@@ -21,6 +21,7 @@ function nrEnv({ exists = true } = {}) {
     el: (t, a, ...k) => ({ t, a, k, style: {}, onclick: null, disabled: false }), meetDateTxt: s => s.slice(0, 10),
     openSheet: (t, n) => { S.dlg.open = true; S.sheets.push({ t, n: n.flat().filter(Boolean) }) },
     toast: t => S.toasts.push(t), lsGet: () => [], lsSet() {}, console,
+    busyRun: async (b, fn) => fn(),   /* tlačítko → průběh (mikrointerakce) – tady jen spustí akci */
     dzRecording: async x => { S.recs.push(x.rec.client) },
     DZI: { busy: new Set(), fdb: {}, F: { doc: (_, c, id) => id, deleteDoc: async id => { S.deleted.push(id) }, runTransaction: async (_, fn) => fn({ get: async id => ({ exists: () => exists }), delete: id => S.deleted.push(id) }) } },
   });

@@ -15,7 +15,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=3">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
 <title>Pipeline</title>
-<link rel="stylesheet" href="ui.css?v=1">
+<link rel="stylesheet" href="ui.css?v=2">
 <style>
 /* Tokeny, základ a komponenty design systému (katalog tříd) jsou ve sdíleném ui.css – tady rozvržení a záložky appky. */
 /* ---------- hlavička ---------- */
@@ -517,6 +517,46 @@ button:not(:disabled):active,.chipbtn:not(:disabled):active,.row-btn:active,.ohi
 section[id^="view_"].vIn{animation:viewIn .3s cubic-bezier(.2,.9,.24,1)}
 @keyframes viewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){button,.chipbtn,.btn,.row-btn,.ohit,.oadd,.card,summary{transition:none}section[id^="view_"].vIn{animation:none}}
+/* ---------- mikrointerakce (JS u confirmSheet: holdToConfirm, busyRun, dragTilt, skelRows/handoff, pill glide, origin aware) ---------- */
+/* tap pill glide: pozadí vybrané volby přejede z původní pozice */
+.seg>button.glide,.tabs>button.glide{position:relative;isolation:isolate;background:transparent!important;box-shadow:none!important}
+.seg>button.glide::before,.tabs>button.glide::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;transform-origin:left center;animation:pillGlide .34s cubic-bezier(.3,1.25,.5,1)}
+.seg>button.glide::before{background:var(--seg-on);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.tabs>button.glide::before{background:var(--fill)}
+@keyframes pillGlide{from{transform:translateX(var(--gx,0)) scaleX(var(--gs,1))}to{transform:none}}
+/* button to progress */
+[data-busy]{position:relative;overflow:hidden;isolation:isolate}
+[data-busy]:disabled{opacity:1!important;cursor:progress}
+.busybar{position:absolute;inset:0;z-index:-1;background:currentColor;opacity:.2;transform-origin:left center;transform:scaleX(.04);pointer-events:none}
+[data-busy="run"]>.busybar{animation:busyCrawl 9s cubic-bezier(.08,.7,.2,1) forwards}
+[data-busy="done"]>.busybar{transform:scaleX(1);transition:transform .25s ease}
+[data-busy="fail"]{animation:holdNudge .32s ease}
+@keyframes busyCrawl{from{transform:scaleX(.04)}to{transform:scaleX(.92)}}
+/* origin aware: okno se rozbalí z místa klepnutí (jen počítač; iPhone má sheet zespodu) */
+dialog.from-pt[open]{animation:originIn .32s cubic-bezier(.2,.9,.24,1)}
+@keyframes originIn{from{opacity:0;transform:scale(.72)}to{opacity:1;transform:none}}
+/* velocity tilt */
+.wgchip{transition:rotate .16s ease-out}
+.cwev.dragging{transition:rotate .16s ease-out}
+/* skeleton handoff */
+.skel{display:grid}
+.skrow{display:flex;align-items:center;gap:var(--sp-3);padding:10px var(--sp-4);min-height:58px;position:relative}
+.skrow+.skrow::before{content:"";position:absolute;top:0;left:var(--sp-4);right:0;border-top:.5px solid var(--line)}
+.skel i{display:block;border-radius:6px;background:var(--fill);position:relative;overflow:hidden}
+.skel .skdot{width:36px;height:36px;flex:none;border-radius:var(--r-s)}
+.skl{flex:1;display:grid;gap:7px}.skl i{height:10px}.skl i:first-child{height:13px}
+.skel i::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--sk-shine,rgba(255,255,255,.6)),transparent);animation:skShimmer 1.4s ease-in-out infinite}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sk-shine:rgba(255,255,255,.07)}}
+:root[data-theme="dark"]{--sk-shine:rgba(255,255,255,.07)}
+@keyframes skShimmer{to{transform:translateX(100%)}}
+.handoff>*{animation:handIn .4s cubic-bezier(.2,.9,.24,1) both}
+.handoff>*:nth-child(2){animation-delay:.035s}.handoff>*:nth-child(3){animation-delay:.07s}.handoff>*:nth-child(4){animation-delay:.105s}.handoff>*:nth-child(n+5){animation-delay:.14s}
+@keyframes handIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* search expand: hledání se po klepnutí roztáhne (počítač), na iPhonu se rozbalí od lupy */
+@media (min-width:760px){.bar .search{transition:width .3s cubic-bezier(.2,.9,.24,1),border-color .15s,box-shadow .15s}.bar .search:focus-within{width:340px}}
+@media (max-width:759px){.bar.searching .search{animation:searchOpen .3s cubic-bezier(.2,.9,.24,1)}}
+@keyframes searchOpen{from{clip-path:inset(0 0 0 calc(100% - 44px) round 12px);opacity:.5}to{clip-path:inset(0 0 0 0 round 12px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.seg>button.glide::before,.tabs>button.glide::before,[data-busy="run"]>.busybar,dialog.from-pt[open],.skel i::after,.handoff>*,.bar.searching .search{animation:none}.bar .search{transition:none}.wgchip,.cwev.dragging{transition:none}}
 @media (max-width:640px){.large h1{font-size:var(--fs-2xl)}.big{font-size:38px}}
 /* zámek */
 #lockDlg{border:none;padding:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:var(--canvas);color:var(--ink);border-radius:0}
@@ -1983,7 +2023,7 @@ const GSync=(()=>{
     const[t,title]=map[s]||map.idle;b.title=title||"Nastavení";b.setAttribute("aria-label","Nastavení"+(title?" – "+title:""));b.dataset.s=s;
     b.innerHTML='<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5Z"/>'+(s==="ok"?'<path d="m9.2 13.6 2 2 3.8-4"/>':s==="busy"?'<path d="M12 11v4.5m-2-2 2 2 2-2"/>':s==="offline"?'<path d="M4 4l16 16"/>':"")+'</svg>'+(["out","expired","error"].includes(s)?'<i class="sdot"></i>':"")+(s==="demo"?'<span class="slbl">'+t+'</span>':"");
     const ask=document.getElementById("dLoginAsk");if(ask)ask.hidden=!(s==="out"||s==="expired");
-    const ds=document.getElementById("dSync");if(ds)ds.textContent=s==="out"?"Přihlásit Googlem":s==="expired"?"Obnovit přihlášení":"Synchronizovat teď";
+    const ds=document.getElementById("dSync");if(ds){const tx=s==="out"?"Přihlásit Googlem":s==="expired"?"Obnovit přihlášení":"Synchronizovat teď",tn=[...ds.childNodes].find(n=>n.nodeType===3);if(tn)tn.nodeValue=tx;else ds.prepend(tx)}/* text bez smazání průběhu (busyRun) */
     const d=document.getElementById("dataInfo");if(d)d.textContent=title;try{const dd=document.getElementById("dataDlg");if(dd&&dd.open&&typeof setFill==="function")setFill()}catch(e){}
   }
   return{run,soon,status,get state(){return state}};
@@ -2286,13 +2326,81 @@ function confirmSheet(text,o={}){
     const fin=v=>{if(done)return;done=true;try{d.close()}catch(e){}d.remove();res(v)};
     const ok=el("button",{type:"button",class:"btn "+(o.danger?"btn--danger is-armed":"btn--primary")},o.okLabel||o.ok||"Pokračovat");
     const no=el("button",{type:"button",class:"btn btn--secondary"},o.cancelLabel||"Zrušit");
-    ok.onclick=()=>fin(true);no.onclick=()=>fin(false);
-    d.append(el("div",{class:"cfm-box"},o.title?el("b",{style:"text-align:center;font-size:var(--fs-l)"},o.title):null,el("p",{class:"cfm-t"},text),el("div",{class:"cfm-b"},no,ok)));
+    no.onclick=()=>fin(false);
+    /* nevratná akce (danger) = podržet tlačítko (hold to confirm); běžné potvrzení stačí klepnout */
+    if(o.danger)holdToConfirm(ok,()=>fin(true));else ok.onclick=()=>fin(true);
+    d.append(el("div",{class:"cfm-box"},o.title?el("b",{style:"text-align:center;font-size:var(--fs-l)"},o.title):null,el("p",{class:"cfm-t"},text),el("div",{class:"cfm-b"},no,ok),
+      o.danger?el("p",{class:"cfm-h",id:"cfmHold"},"Potvrdíš podržením tlačítka"):null));
+    if(o.danger)ok.setAttribute("aria-describedby","cfmHold");
     d.addEventListener("cancel",e=>{e.preventDefault();fin(false)});
     d.addEventListener("click",e=>{if(e.target===d)fin(false)});
     document.body.append(d);try{d.showModal()}catch(e){d.setAttribute("open","")}
     (o.danger?no:ok).focus();
   })}
+/* ================= mikrointerakce (16. 12. 2026) =================
+   Hold to confirm (mazání) · Tap pill glide (.seg, záložky) · Button to progress (busyRun) · Origin aware (okna vyjedou z místa klepnutí)
+   · Velocity tilt (tažení widgetu / schůzky) · Skeleton handoff (načítání kalendáře z Googlu) · Search expand a Toggle squash jsou čisté CSS.
+   Vše vypne systémové „Omezit pohyb“ (kromě podržení – to je funkční pojistka, ne efekt). */
+const MOTION_OK=()=>!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches);
+/* podržet tlačítko ms milisekund → done(); krátké klepnutí tlačítkem jen zatřese (= „drž déle“). Myš, prst i klávesnice (Mezerník/Enter). */
+function holdToConfirm(btn,done,ms=700){
+  btn.classList.add("hold");btn.style.setProperty("--hold",ms+"ms");
+  let t=0,on=false,fired=false;
+  const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+  const start=()=>{if(fired||on)return;on=true;btn.classList.add("holding");buzz(8);
+    t=setTimeout(()=>{on=false;fired=true;buzz([12,40,18]);done()},ms)};
+  const stop=()=>{if(!on)return;on=false;clearTimeout(t);btn.classList.remove("holding","nudge");void btn.offsetWidth;btn.classList.add("nudge")};
+  btn.addEventListener("pointerdown",e=>{if(e.button>0)return;e.preventDefault();start()});
+  ["pointerup","pointerleave","pointercancel"].forEach(k=>btn.addEventListener(k,stop));
+  btn.addEventListener("keydown",e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();if(!e.repeat)start()}});
+  btn.addEventListener("keyup",e=>{if(e.key===" "||e.key==="Enter")stop()});
+  btn.addEventListener("blur",stop);btn.addEventListener("contextmenu",e=>e.preventDefault());
+  btn.addEventListener("animationend",()=>btn.classList.remove("nudge"));
+}
+/* tlačítko se během síťové akce promění v průběh (plní se zleva), po úspěchu dojede do konce, při chybě zatřese */
+async function busyRun(btn,fn){
+  if(!btn)return fn();if(btn.dataset.busy==="run")return;
+  btn.querySelector(":scope>.busybar")?.remove();const bar=el("i",{class:"busybar","aria-hidden":"true"});btn.append(bar);
+  btn.dataset.busy="run";btn.disabled=true;btn.setAttribute("aria-busy","true");let ok=false;
+  try{const r=await fn();ok=true;btn.dataset.busy="done";if(MOTION_OK()&&btn.isConnected)await new Promise(z=>setTimeout(z,260));return r}
+  catch(e){btn.dataset.busy="fail";throw e}
+  finally{btn.disabled=false;btn.removeAttribute("aria-busy");setTimeout(()=>{if(btn.dataset.busy!=="run"){delete btn.dataset.busy;bar.remove()}},ok?0:360)}}
+/* náklon podle rychlosti tažení: vrací funkci, které se předává aktuální x ukazatele */
+function dragTilt(node){if(!MOTION_OK())return()=>{};let lx=null,lt=0,v=0,tm=0;
+  return x=>{const t=performance.now();if(lx!=null&&t>lt){v=v*.65+((x-lx)/(t-lt))*.35;node.style.rotate=Math.max(-9,Math.min(9,v*7)).toFixed(2)+"deg"}
+    lx=x;lt=t;clearTimeout(tm);tm=setTimeout(()=>{v=0;node.style.rotate="0deg"},90)}}
+/* skeleton místo „Načítám…“ – tvarem odpovídá řádkům, které přijdou; handoff = obsah pak plynule nastoupí místo něj */
+function skelRows(n=3){return el("div",{class:"skel",role:"status","aria-label":"Načítám…"},
+  ...Array.from({length:n},(_,i)=>el("div",{class:"skrow"},el("i",{class:"skdot"}),el("span",{class:"skl"},el("i",{style:"width:"+[58,46,66,52][i%4]+"%"}),el("i",{style:"width:"+[34,28,40,24][i%4]+"%"})))))}
+function handoff(...boxes){if(!MOTION_OK())return;boxes.forEach(b=>{if(!b||!b.children.length)return;b.classList.remove("handoff");void b.offsetWidth;b.classList.add("handoff");setTimeout(()=>b.classList.remove("handoff"),600)})}
+/* tap pill glide: vybraná „pilulka“ v .seg a v záložkách přejede z předchozí volby na novou (i když se přepínač mezitím překreslí) */
+(function(){
+  const on=b=>b.getAttribute("aria-selected")==="true"||b.getAttribute("aria-pressed")==="true"||b.classList.contains("on");
+  const btns=box=>[...box.children].filter(x=>x.tagName==="BUTTON");
+  document.addEventListener("click",e=>{
+    if(!MOTION_OK())return;const b=e.target.closest&&e.target.closest(".seg>button,.tabs>button");if(!b)return;
+    const box=b.parentElement,old=btns(box).find(x=>x!==b&&on(x));if(!old)return;
+    const r0=old.getBoundingClientRect(),br=box.getBoundingClientRect();
+    requestAnimationFrame(()=>{
+      const bx=box.isConnected?box:(document.elementsFromPoint(br.left+br.width/2,br.top+br.height/2).find(x=>x.matches&&x.matches(".seg,.tabs"))||null);
+      const nb=bx&&btns(bx).find(on);if(!nb)return;const r1=nb.getBoundingClientRect();
+      if(!r1.width||Math.abs(r1.left-r0.left)<1||Math.abs(r1.top-r0.top)>2)return;
+      nb.style.setProperty("--gx",(r0.left-r1.left)+"px");nb.style.setProperty("--gs",(r0.width/r1.width).toFixed(3));
+      nb.classList.remove("glide");void nb.offsetWidth;nb.classList.add("glide");setTimeout(()=>nb.classList.remove("glide"),420)})
+  },true);
+})();
+/* origin aware: okno (sheet, potvrzení, detail leadu) se na počítači rozbalí z místa, kam jsi klepl; na iPhonu dál vyjíždí zespodu */
+(function(){
+  let lp=null;document.addEventListener("pointerdown",e=>{lp={x:e.clientX,y:e.clientY,t:Date.now()}},true);
+  document.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" ")lp=null},true);
+  const P=window.HTMLDialogElement&&HTMLDialogElement.prototype;if(!P||!P.showModal)return;const sm=P.showModal;
+  P.showModal=function(...a){const r=sm.apply(this,a);try{aim(this)}catch(e){}return r};
+  function aim(d){d.classList.remove("from-pt");d.style.removeProperty("transform-origin");
+    if(!lp||Date.now()-lp.t>1500||!MOTION_OK()||innerWidth<=640)return;
+    const r=d.getBoundingClientRect();if(!r.width)return;
+    d.style.transformOrigin=Math.round(lp.x-r.left)+"px "+Math.round(lp.y-r.top)+"px";d.classList.add("from-pt");
+    setTimeout(()=>{d.classList.remove("from-pt");d.style.removeProperty("transform-origin")},420)}
+})();
 function sliderFill(r){const p=(r.value-r.min)/(r.max-r.min)*100;r.style.setProperty("--p",p+"%")}
 /* posuvník s hodnotou (Obrat → srovnání výdělku); omylem smazaný 16. 10. spolu s „Moje cíle“ → Obrat se nevykreslil */
 function numSliderRow(label,val,min,max,step,fmtFn,on){
@@ -2412,9 +2520,9 @@ function wgEdit(on){
   const chip=t=>el("div",{class:"wgchip"},t);
   let raf=0,lastY=0;
   const auto=()=>{raf=0;if(!WGE||!WGE.P||!WGE.P.drag)return;const y=lastY,H=innerHeight,e=90;let d=0;if(y<e)d=-Math.ceil((e-y)/6);else if(y>H-e)d=Math.ceil((y-(H-e))/6);if(d){scrollBy(0,d);move(WGE.P.x,WGE.P.y)}raf=requestAnimationFrame(auto)};
-  const start=()=>{const P=WGE.P;P.drag=true;P.el.classList.add("wg-ghost");sec.classList.add("wg-dragging");P.ch=chip(P.kind==="t"?wgTileName(P.el):wgName(P.el));document.body.append(P.ch);
+  const start=()=>{const P=WGE.P;P.drag=true;P.el.classList.add("wg-ghost");sec.classList.add("wg-dragging");P.ch=chip(P.kind==="t"?wgTileName(P.el):wgName(P.el));P.tilt=dragTilt(P.ch);document.body.append(P.ch);
     try{navigator.vibrate&&P.touch&&navigator.vibrate(10)}catch(e){}move(P.x,P.y);if(!raf)raf=requestAnimationFrame(auto)};
-  const move=(x,y)=>{const P=WGE.P;P.x=x;P.y=y;lastY=y;P.ch.style.left=x+"px";P.ch.style.top=y+"px";
+  const move=(x,y)=>{const P=WGE.P;P.x=x;P.y=y;lastY=y;P.ch.style.left=x+"px";P.ch.style.top=y+"px";if(P.tilt)P.tilt(x);
     const me=P.el.getBoundingClientRect();if(x>=me.left&&x<=me.right&&y>=me.top&&y<=me.bottom)return;
     if(P.kind==="t"){const sib=wgTileList(P.el.parentElement).filter(t=>t!==P.el&&!t.classList.contains("wg-off"));
       for(const t of sib){const r=t.getBoundingClientRect();if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom){const ref=x>r.left+r.width/2?t.nextElementSibling:t;if(ref!==P.el)P.el.parentElement.insertBefore(P.el,ref);return}}return}
@@ -3081,16 +3189,15 @@ function afterMeetSheet(o){
   const target=W.c?"ke klientovi "+W.c.name:W.l?"k leadu "+W.l.name:null;
   save.onclick=async()=>{if(!notes.value.trim()&&!tasks.value.trim()){toast("Napiš poznámky nebo úkoly");notes.focus();return}
     if(notes.value.trim()&&!target){toast("Klienta se nepodařilo najít – poznámku nemám kam uložit");return}
-    save.disabled=true;
-    try{const r=await afterMeetSave(o,notes.value,tasks.value,dP.due,dP.time);$("edDlg").close();
+    try{const r=await busyRun(save,()=>afterMeetSave(o,notes.value,tasks.value,dP.due,dP.time));$("edDlg").close();
       toast([r.note?"Poznámka uložena":"",r.tasks?pxN(r.tasks,"úkol","úkoly","úkolů")+" přidáno":""].filter(Boolean).join(" · ")||"Uloženo")}
-    catch(e){save.disabled=false;toast("Nepodařilo se uložit")}};
+    catch(e){toast("Nepodařilo se uložit")}};
   const mail=(W.l&&W.l.email)||(W.c&&W.c.email)||"";
   const sm=el("button",{type:"button",class:"chipbtn",style:"background:var(--accent);color:#fff"},"Uložit a poslat shrnutí e-mailem");
   sm.onclick=async()=>{if(!notes.value.trim()){toast("Napiš poznámky – ze samotných úkolů shrnutí nevznikne");notes.focus();return}
     if(!mail){toast("Klient nemá e-mail – doplň ho v kartě");return}
-    const M=summaryMailText(W.name,W.start,notes.value,tasks.value,dP.due);sm.disabled=true;
-    try{await afterMeetSave(o,notes.value,tasks.value,dP.due,dP.time)}catch(e){sm.disabled=false;toast("Nepodařilo se uložit");return}
+    const M=summaryMailText(W.name,W.start,notes.value,tasks.value,dP.due);
+    try{await busyRun(sm,()=>afterMeetSave(o,notes.value,tasks.value,dP.due,dP.time))}catch(e){toast("Nepodařilo se uložit");return}
     try{await navigator.clipboard.writeText(M.body)}catch(e){}
     const cl=W.l&&leads.find(x=>x.id===W.l.id);if(cl)try{logLeadMsg(cl,{ch:"E-mail",tpl:"Shrnutí schůzky",start:W.start})}catch(e){}
     $("edDlg").close();location.href="mailto:"+encodeURIComponent(mail)+"?subject="+encodeURIComponent(M.subject)+"&body="+encodeURIComponent(M.body)};
@@ -3320,7 +3427,7 @@ function nrReview(own){const it=[...NRQ.entries()][0];if(!it)return false;if(!ow
   const [g,{x}]=it,r=x.rec||{},bl=a=>(Array.isArray(a)?a:[]).map(t=>String(t||"").trim()).filter(Boolean),sum=bl(r.summary);
   const B="flex:1;font-size:17px;font-weight:700;padding:15px 0;border-radius:14px;border:0;",ok=el("button",{type:"button",style:B+"background:var(--accent);color:#fff"},"Přijmout"),no=el("button",{type:"button",style:B+"background:rgba(198,40,40,.12);color:#c62828"},"Odmítnout");
   let pick=null;const noName=!String(r.client||"").trim();
-  const go=async acc=>{if(acc&&noName&&!pick){toast("Nejdřív vyber klienta – jméno v nahrávce nezaznělo");return}ok.disabled=no.disabled=true;try{const q=NRQ.get(g);if(acc&&q&&q.x&&q.x.rec)q.x.rec.pick=pick||undefined;await nrDecide(g,acc)}finally{ok.disabled=no.disabled=false}};
+  const go=async acc=>{if(acc&&noName&&!pick){toast("Nejdřív vyber klienta – jméno v nahrávce nezaznělo");return}const other=acc?no:ok;other.disabled=true;try{const q=NRQ.get(g);if(acc&&q&&q.x&&q.x.rec)q.x.rec.pick=pick||undefined;await busyRun(acc?ok:no,()=>nrDecide(g,acc))}finally{other.disabled=false}};
   ok.onclick=()=>go(true);no.onclick=()=>go(false);NRQ.cur=g;
   /* co jedním klepnutím na Přijmout potvrzuješ */
   const fp=r.fp&&typeof r.fp==="object"?Object.entries(r.fp).reduce((n,[k,v])=>n+(Array.isArray(v)?v.length:(v!==""&&v!=null?1:0)),0):0,
@@ -6414,8 +6521,10 @@ async function syncCalendar(){
 function renderCal(){
   const list=$("calList"), foot=$("calFoot");
   if(calState!=="ok"){
-    list.replaceChildren(el("div",{class:"row"},el("span",{class:"empty"},calMsg||"Načítám kalendář…")));return;
+    const ld=calState==="loading"||!calMsg||calMsg==="Načítám kalendář…";list._skel=ld;
+    list.replaceChildren(ld?skelRows(3):el("div",{class:"row"},el("span",{class:"empty"},calMsg)));return;
   }
+  if(list._skel){list._skel=false;requestAnimationFrame(()=>handoff(list))}
   const hidden=new Set(settings.hiddenCal||[]), cutoff=new Date(Date.now()-60*864e5).toISOString();
   const groups={};
   calEvents.filter(ev=>ev.key&&ev.start>=cutoff&&!hidden.has(ev.key)&&!leads.some(l=>evMatches(ev,l))).forEach(ev=>{(groups[ev.key]=groups[ev.key]||[]).push(ev)});
@@ -6566,11 +6675,13 @@ async function fetchCalTab(force){
 function fmtHM(iso){const d=new Date(iso);return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function ctMinutesOf(iso){const d=new Date(iso);return d.getHours()*60+d.getMinutes()}
 function ctByDay(){const byDay={};(ctEvents||[]).forEach(e=>{const ks=e.allDay?dzSpanDays(e.start,e.end):[ctDayKey(e.start)];ks.forEach(k=>(byDay[k]=byDay[k]||[]).push(e))});return byDay}
+let ctSkel=false;
 function ctPlaceholder(){
   const box=(t,b)=>el("div",{class:"card"},el("div",{class:"empty"},t,b?el("div",{},b):null));
   if(ctState==="error")return box(ctMsg);
   if(!ctIds().length)return box("Zatím nemáš vybraný žádný kalendář.",el("button",{type:"button",class:"btn btn--secondary",onclick:openCalTabPicker},"Vybrat kalendáře"));
-  if(ctState==="loading"&&!ctEvents)return box("Načítám kalendář…");
+  if(ctState==="loading"&&!ctEvents){ctSkel=true;return el("div",{class:"card"},skelRows(4))}
+  if(ctSkel){ctSkel=false;requestAnimationFrame(()=>handoff($("ctList"),$("ctCells"),$("cwGrid")))}
   return null;
 }
 /* rozřadí události jednoho dne do sloupců tak, aby se překrývající se schůzky zobrazily vedle sebe (jako v Apple Kalendáři) */
@@ -6728,7 +6839,7 @@ function ctSetupDrag(btn,ev,dayIdx0,ctx){
       badge.style.transform="translate3d("+(drag.dayIdx0*drag.colW)+"px,"+(drag.top0-30)+"px,0)";
       ctx.gridEl.appendChild(badge);
     }
-    if(drag.moved)schedule();
+    if(drag.moved){schedule();(drag.tilt=drag.tilt||dragTilt(btn))(pe.clientX)}
   });
   const end=async pe=>{
     if(!drag||drag.pointerId!==pe.pointerId)return;
@@ -6736,7 +6847,7 @@ function ctSetupDrag(btn,ev,dayIdx0,ctx){
     if(raf!=null){cancelAnimationFrame(raf);raf=null}
     try{btn.releasePointerCapture(pe.pointerId)}catch(err){}
     btn.classList.remove("dragging");
-    btn.style.willChange="";
+    btn.style.willChange="";btn.style.rotate="";
     if(badge){badge.remove();badge=null}
     if(!d.moved){ctEventSheet(ev);return}
     btn.style.transform="";
@@ -9117,7 +9228,7 @@ async function updateEurRate(){
   sb.onclick=()=>{if(!dd.open){setNav("root",0);dd.showModal()}};
   $("dLoginGo").onclick=()=>GAuth.login(false);
   $("dataClose").onclick=()=>dd.close();
-  $("dSync").onclick=()=>{GAuth.token()?GSync.run().then(refreshCalendar):GAuth.login(false)};
+  $("dSync").onclick=e=>{GAuth.token()?busyRun(e.currentTarget,()=>GSync.run()).then(refreshCalendar):GAuth.login(false)};
   $("dExport").onclick=exportBackup;$("dCsvC").onclick=exportCsvClients;$("dCsvL").onclick=exportCsvLeads;$("dPdf").onclick=exportPdf;
   $("dImport").onclick=()=>$("dFile").click();
   $("dFile").onchange=e=>{const f=e.target.files[0];if(f)importBackup(f);e.target.value=""};
