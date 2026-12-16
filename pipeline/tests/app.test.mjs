@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { openApp, assert, eq } from "./helpers.mjs";
 
 const TABS = ["pipe", "money", "cli", "cal", "fp", "uv", "frm", "net", "tax", "akv", "pf", "calc", "duch", "db"];
+/* nevratné potvrzení (confirmSheet s danger) se drží – klepnutí nestačí */
+const holdBtn = async (p, sel, ms = 900) => { await p.waitForSelector(sel); const b = await p.$(sel); const r = await b.boundingBox();
+  await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
 const closeDialogs = p => p.evaluate(() => document.querySelectorAll("dialog[open]").forEach(d => d.close()));
 const STORE = {
   "settings/main": { manual: {}, sign: "Test", career: { cpts: 30000, cAsOf: "2026-06-15", cBase: 0 }, tabHidden: [], _u: 1 },
@@ -321,7 +324,7 @@ export default {
     eq(await mst(), "schuzka", "přesunuto");
     await m.page.click("#toast .tundo"); await m.page.waitForTimeout(300); eq(await mst(), "kontaktovan", "Vrátit v toastu po přesunu");
     await m.page.waitForTimeout(500);
-    await m.page.evaluate(() => openEdit(leads.find(x => x.name === "Mobil Undo"))); await m.page.waitForTimeout(400); await m.page.evaluate(() => $("delBtn").click()); await m.page.click("dialog.cfm .btn--danger"); await m.page.waitForTimeout(500);
+    await m.page.evaluate(() => openEdit(leads.find(x => x.name === "Mobil Undo"))); await m.page.waitForTimeout(400); await m.page.evaluate(() => $("delBtn").click()); await holdBtn(m.page, "dialog.cfm .btn--danger"); await m.page.waitForTimeout(500);
     eq(await mst(), null, "smazáno");
     await m.page.click("#toast .tundo"); await m.page.waitForTimeout(300); eq(await mst(), "kontaktovan", "Vrátit v toastu po smazání");
     eq(m.errors, [], "bez chyb");
@@ -963,7 +966,13 @@ export default {
     let p = page.evaluate(() => confirmSheet("Smazat?", { okLabel: "Smazat", danger: true }));
     await page.click("dialog.cfm .btn--secondary"); eq(await p, false, "Zrušit");
     p = page.evaluate(() => confirmSheet("Smazat?", { okLabel: "Smazat", danger: true }));
-    await page.click("dialog.cfm .btn--danger"); eq(await p, true, "potvrzeno");
+    /* hold to confirm: krátké klepnutí nepotvrdí (jen zatřese), podržení ano; Enter/Mezerník taky jen podržením */
+    await page.click("dialog.cfm .btn--danger"); await page.waitForTimeout(900);
+    eq(await page.evaluate(() => !!document.querySelector("dialog.cfm[open] .btn--danger.hold") && /podržením/.test(document.querySelector("dialog.cfm .cfm-h").textContent)), true, "klepnutí nepotvrdí, okno visí s nápovědou");
+    await holdBtn(page, "dialog.cfm .btn--danger"); eq(await p, true, "potvrzeno podržením");
+    p = page.evaluate(() => confirmSheet("Smazat?", { okLabel: "Smazat", danger: true }));
+    await page.waitForSelector("dialog.cfm[open]"); await page.focus("dialog.cfm .btn--danger"); await page.keyboard.down("Enter"); await page.waitForTimeout(900); await page.keyboard.up("Enter");
+    eq(await p, true, "potvrzeno podržením Enteru");
     p = page.evaluate(() => confirmSheet("Pokračovat?"));
     await page.waitForSelector("dialog.cfm[open]"); await page.keyboard.press("Escape"); eq(await p, false, "Esc");
     eq(await page.evaluate(() => document.querySelectorAll("dialog.cfm").length), 0, "potvrzení po sobě uklidí");
@@ -1104,6 +1113,53 @@ export default {
     /* statistika: 2 proběhly, 1 zrušil, 1 nedošel → 50 % */
     const txt = await page.evaluate(() => { renderStats(); return document.getElementById("stGrid").innerText; });
     assert(/Spolehlivost schůzek/.test(txt) && /50 %/.test(txt) && /Klient zrušil/.test(txt) && /Nedošel/.test(txt), "statistika: " + txt.slice(0, 400));
+    eq(errors, [], "chyby v konzoli");
+    await ctx.close();
+  },
+
+  async "mikrointerakce: pill glide v segmentu, tlačítko → průběh, skeleton → obsah, okno z místa klepnutí, náklon při tažení, squash přepínače"(env) {
+    const { ctx, page, errors } = await openApp(env, { store: STORE, width: 1280 });
+    /* tap pill glide: po klepnutí na jinou volbu .seg dostane nová volba .glide s posunem z té původní */
+    const r = await page.evaluate(async () => {
+      const box = el("div", { class: "seg", role: "tablist" }, ...["A", "B", "C"].map((t, i) => el("button", { type: "button", "aria-selected": String(i === 0) }, t)));
+      box.addEventListener("click", e => { const b = e.target.closest("button"); box.replaceWith(el("div", { class: "seg", role: "tablist" }, ...[...box.children].map(x => el("button", { type: "button", "aria-selected": String(x === b) }, x.textContent)))) });
+      document.querySelector(".wrap").prepend(box); await new Promise(z => requestAnimationFrame(z));
+      box.children[2].click(); await new Promise(z => requestAnimationFrame(() => requestAnimationFrame(z)));
+      const nb = [...document.querySelectorAll(".seg>button")].find(b => b.textContent === "C" && b.getAttribute("aria-selected") === "true");
+      return [nb.classList.contains("glide"), parseFloat(nb.style.getPropertyValue("--gx")) < 0];
+    });
+    eq(r, [true, true], "glide z A na C (i po překreslení přepínače)");
+    /* busyRun: běží = data-busy=run + průběh, úspěch → done → uklidí; chyba = fail a výjimka projde */
+    const b = await page.evaluate(async () => {
+      const btn = el("button", { type: "button", class: "btn btn--secondary" }, "Uložit"); document.body.append(btn);
+      let go; const pr = busyRun(btn, () => new Promise(z => go = z)); await new Promise(z => setTimeout(z, 30));
+      const mid = [btn.dataset.busy, btn.disabled, !!btn.querySelector(".busybar"), btn.textContent];
+      go(42); const val = await pr; await new Promise(z => setTimeout(z, 50));
+      let err = null; try { await busyRun(btn, () => Promise.reject(new Error("x"))) } catch (e) { err = e.message }
+      const fail = btn.dataset.busy; await new Promise(z => setTimeout(z, 450));
+      return [mid, val, err, fail, btn.dataset.busy ?? null, !!btn.querySelector(".busybar"), btn.disabled];
+    });
+    eq(b, [["run", true, true, "Uložit"], 42, "x", "fail", null, false, false], "busyRun");
+    /* skeleton: kalendář v Pipeline se načítá → skeleton místo textu, po načtení obsah s handoff */
+    const sk = await page.evaluate(async () => {
+      setView("pipe"); calState = "loading"; calMsg = ""; renderCal(); const a = !!$("calList").querySelector(".skel");
+      calState = "error"; calMsg = "Kalendář se nenačetl."; renderCal(); const c = !$("calList").querySelector(".skel") && /nenačetl/.test($("calList").textContent);
+      return [a, c];
+    });
+    eq(sk, [true, true], "skeleton jen při načítání, chyba zůstane textem");
+    /* origin aware: na počítači se potvrzení rozbalí z místa klepnutí */
+    await page.evaluate(() => { const t = el("button", { type: "button", id: "oaT", style: "position:fixed;left:40px;top:300px;width:60px;height:30px;z-index:9999" }, "x"); t.onclick = () => confirmSheet("Test?"); document.body.append(t) });
+    await page.click("#oaT"); await page.waitForSelector("dialog.cfm[open]");
+    const oa = await page.evaluate(() => { const d = document.querySelector("dialog.cfm[open]"); return [d.classList.contains("from-pt"), parseFloat(d.style.transformOrigin) < 0] });
+    eq(oa, [true, true], "okno z místa klepnutí (vlevo nahoře = záporný počátek vůči oknu)");
+    await page.keyboard.press("Escape");
+    /* velocity tilt: rychlý tah doprava = kladný náklon, po zastavení zpět na 0 */
+    const tl = await page.evaluate(async () => { const n = el("div"); const f = dragTilt(n); f(0); await new Promise(z => setTimeout(z, 16)); f(40); await new Promise(z => setTimeout(z, 16)); f(80);
+      const a = parseFloat(n.style.rotate); await new Promise(z => setTimeout(z, 150)); return [a > 0, n.style.rotate] });
+    eq(tl, [true, "0deg"], "náklon");
+    /* toggle squash: stisknutý přepínač má širší jezdec */
+    const sq = await page.evaluate(() => { const css = [...document.styleSheets].flatMap(s => { try { return [...s.cssRules].map(r => r.cssText) } catch (e) { return [] } }).join("\n"); return /input\.switch:not\(:disabled\):active::after\s*\{\s*width: 33px/.test(css) });
+    eq(sq, true, "squash v ui.css");
     eq(errors, [], "chyby v konzoli");
     await ctx.close();
   },
