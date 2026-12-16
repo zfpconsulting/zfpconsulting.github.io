@@ -4,6 +4,12 @@ name = "zfp-push"
 main = "push.js"
 compatibility_date = "2025-06-01"
 workers_dev = true
+keep_vars = true
+
+# Fireflies webhook (/ff/hook) spouští naplánovanou úlohu „Fireflies → kalendář a Pipeline“.
+# Tajné hodnoty FF_HOOK_SECRET a ROUTINE_TOKEN nahrává workflow z GitHub secrets.
+[vars]
+ROUTINE_URL = "https://api.anthropic.com/v1/claude_code/routines/trig_01BQiqriq8FiaK8V2Yq5CTgR/fire"
 
 [[kv_namespaces]]
 binding = "KV"

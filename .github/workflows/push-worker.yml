@@ -21,11 +21,17 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FF_HOOK_SECRET: ${{ secrets.FF_HOOK_SECRET }}
+          ROUTINE_TOKEN: ${{ secrets.ROUTINE_TOKEN }}
         working-directory: worker
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::Chybí secret CLOUDFLARE_API_TOKEN – prostředník se NENASADIL. Přidej secret (Settings → Secrets and variables → Actions), nebo nahraj worker/bundle.js ručně v editoru Cloudflare."; exit 1; fi
           [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && unset CLOUDFLARE_ACCOUNT_ID
           npx --yes wrangler@4 deploy 2>&1 | tee deploy.log
+          # tajné hodnoty pro Fireflies webhook (jen když jsou v GitHub secrets)
+          for S in FF_HOOK_SECRET ROUTINE_TOKEN; do
+            if [ -n "${!S}" ]; then printf '%s' "${!S}" | npx --yes wrangler@4 secret put "$S" >/dev/null && echo "Secret $S nastaven"; else echo "::warning::Chybí secret $S – webhook Fireflies nepoběží"; fi
+          done
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           echo "Adresa prostředníka: $URL"
           echo "### Prostředník běží: $URL" >> "$GITHUB_STEP_SUMMARY"
