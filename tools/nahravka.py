@@ -2,7 +2,7 @@
 """Zpracovaná nahrávka schůzky → šifrovaně do schránky Pipeline (stejná schránka a šifra jako vstupní dotazník).
 
 Použití:  python3 nahravka.py rec.json
-  rec.json = {"id": "<Fireflies ID>", "at": "ISO", "client": "Jméno Příjmení", "phone": "", "email": "",
+  rec.json = {"id": "<Fireflies ID>", "at": "ISO", "client": "Jméno Příjmení nebo \"\" (když nezaznělo)", "phone": "", "email": "",
               "notes": ["…"], "tasks": [{"text": "…", "due": "YYYY-MM-DD", "time": "HH:MM"}], "summary": ["…"],
               "fp": {"klient.zam": 45000, …,
                      "majetek": [{"nazev", "typ", "hodnota", "vklad"}], "nefin": [{"nazev", "typ", "hodnota", "najem"}],
@@ -82,8 +82,10 @@ def ping() -> None:
 
 if __name__ == "__main__":
     rec = json.load(open(sys.argv[1], encoding="utf-8"))
-    if not str(rec.get("client", "")).strip():
-        sys.exit("chybí jméno klienta")
+    # jméno klienta smí být prázdné (nezaznělo) – Pipeline pak nechá klienta vybrat ručně
+    if not str(rec.get("id", "")).strip():
+        sys.exit("chybí ID nahrávky")
+    rec["client"] = str(rec.get("client") or "").strip()
     obj = {"type": "fp-nahravka", "v": 1, "at": rec.get("at"), "rec": rec}
     if "--dry" in sys.argv:
         print(json.dumps(seal(PUB, obj)))
