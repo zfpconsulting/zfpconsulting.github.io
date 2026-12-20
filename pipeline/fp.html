@@ -5531,9 +5531,21 @@ function buildFrames(I,R){
   const yrs=[0,1,3,5,7,10,15,20,25,30],tr=[[47,40,13],[49,40,12],[51,39,10],[54,38,8],[58,35,7],[63,32,5],[74,23,3],[84,14,2],[90,9,1],[92,7,1]];
   const tab=(rows,top)=>`<table class="t" style="left:80px;top:${top}px;width:1440px;font-size:15px"><tr><th></th>${yrs.map(y=>`<th style="text-align:center">${y}</th>`).join("")}</tr>${["Akcie","Dluhopisy","Hotovost"].slice(0,R.S.bez_hotovosti?2:3).map((n,j)=>`<tr><td style="color:${["#F37520","#FFB27A","#cfcfcf"][j]};font-weight:700">${n}</td>${rows.map(r=>`<td style="text-align:center">${r[j]} %</td>`).join("")}</tr>`).join("")}</table>`;
   F.push(...hypoFrames(I,R));   /* hypotéka před tabulkou optimálního rozložení (10/2026) */
-  F.push({g:"a",h:chrome("Doporučená alokace portfolia","Jak vybíráme správné rozložení aktiv pro každý cíl")+`<div style="position:absolute;left:80px;top:180px;color:#F37520;font-weight:900;font-size:20px">Pro dosažení cíle</div>${tab(yrs.map(y=>FPE.bezHot(FPE.alok(y),R.S)),215)}
-   <div style="position:absolute;left:80px;top:440px;color:#F37520;font-weight:900;font-size:20px">Pro čerpání renty</div>${tab(tr.map(a=>FPE.bezHot(a,R.S)),475)}
-   <div class="foot">Mezi body tabulky lineární interpolace podle horizontu cíle. Zdroj: Morningstar, metodika ZFP.</div>`,lbl:"Alokace"});
+  /* alokace jako skládané sloupce podle let do cíle (12/2026 – dřív 2 tabulky); šipky = cíle tohoto klienta */
+  const bars=(rows,left,title,marks,xl)=>{const W=690,H=430,top=250,slot=W/yrs.length,bw=Math.round(slot*0.66),n=R.S.bez_hotovosti?2:3,
+    C=[["#F37520","#fff"],["#FFB27A","#1a1a1a"],["#5a5a5a","#fff"]],xOf=y=>{let k=yrs.findIndex(v=>v>=y);if(k<0)k=yrs.length-1;if(k>0&&yrs[k]!==y){const f=(y-yrs[k-1])/(yrs[k]-yrs[k-1]);return left+(k-1+f+0.5)*slot}return left+(k+0.5)*slot};
+    let h=`<div style="position:absolute;left:${left}px;top:180px;color:#F37520;font-weight:900;font-size:22px">${title}</div>`;
+    rows.forEach((r,i)=>{let y0=top+H;const x=Math.round(left+i*slot+(slot-bw)/2);
+      for(let j=0;j<n;j++){const v=r[j]||0;if(!v)continue;const hh=Math.round(H*v/100);y0-=hh;
+        h+=`<div style="position:absolute;left:${x}px;top:${y0}px;width:${bw}px;height:${hh}px;background:${C[j][0]};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:${C[j][1]}">${hh>=22?v+" %":""}</div>`}
+      h+=`<div style="position:absolute;left:${Math.round(left+i*slot)}px;top:${top+H+10}px;width:${Math.round(slot)}px;text-align:center;font-size:16px;color:#cfcfcf">${yrs[i]}</div>`});
+    h+=`<div style="position:absolute;left:${left}px;top:${top+H+38}px;width:${W}px;text-align:center;font-size:15px;color:#8a8a8a">${xl||"Roky do cíle"}</div>`;
+    marks.forEach((m,i)=>{const x=Math.round(xOf(m.y));h+=`<div style="position:absolute;left:${x-110}px;top:${top-34-(i%2)*30}px;width:220px;text-align:center;font-size:15px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${m.n} ▾</div>`});
+    return h};
+  const goalMarks=R.cile.filter(c=>c.months>0).map(c=>({n:esc(c.nazev),y:Math.min(30,c.months/12)})).sort((a,b)=>a.y-b.y).slice(0,4);
+  const lg=[["Akcie","#F37520"],["Dluhopisy","#FFB27A"],["Hotovost","#5a5a5a"]].slice(0,R.S.bez_hotovosti?2:3).map(([n,c])=>`<span style="display:inline-flex;align-items:center;gap:8px;margin-left:28px"><span style="width:16px;height:16px;border-radius:3px;background:${c}"></span>${n}</span>`).join("");
+  F.push({g:"a",h:chrome("Doporučená alokace portfolia","Čím delší horizont, tím víc akcií – krátkodobé cíle chráníme dluhopisy a hotovostí")+`<div style="position:absolute;right:80px;top:182px;font-size:17px;color:#cfcfcf">${lg}</div>${bars(yrs.map(y=>FPE.bezHot(FPE.alok(y),R.S)),80,"Pro dosažení cíle",goalMarks)}${bars(tr.map(a=>FPE.bezHot(a,R.S)),830,"Pro čerpání renty",[],"Roky")}
+   <div class="foot">Mezi body grafu lineární interpolace podle horizontu cíle. Zdroj: Morningstar, metodika ZFP.</div>`,lbl:"Alokace"});
   // 4 finanční plán – animovaně: každý krok = jedna platba (jednorázově z majetku / pravidelně z cash flow)
   const planFrames=(withIns,G)=>{
   const out=[];
