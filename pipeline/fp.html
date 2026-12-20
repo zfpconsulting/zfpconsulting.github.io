@@ -5531,20 +5531,36 @@ function buildFrames(I,R){
   const yrs=[0,1,3,5,7,10,15,20,25,30],tr=[[47,40,13],[49,40,12],[51,39,10],[54,38,8],[58,35,7],[63,32,5],[74,23,3],[84,14,2],[90,9,1],[92,7,1]];
   const tab=(rows,top)=>`<table class="t" style="left:80px;top:${top}px;width:1440px;font-size:15px"><tr><th></th>${yrs.map(y=>`<th style="text-align:center">${y}</th>`).join("")}</tr>${["Akcie","Dluhopisy","Hotovost"].slice(0,R.S.bez_hotovosti?2:3).map((n,j)=>`<tr><td style="color:${["#F37520","#FFB27A","#cfcfcf"][j]};font-weight:700">${n}</td>${rows.map(r=>`<td style="text-align:center">${r[j]} %</td>`).join("")}</tr>`).join("")}</table>`;
   F.push(...hypoFrames(I,R));   /* hypotéka před tabulkou optimálního rozložení (10/2026) */
-  /* alokace jako skládané sloupce podle let (12/2026 – dřív 2 tabulky); má být srozumitelná i laikovi: legenda s významem barev, šipky „brzy × daleko“ */
-  const AC=[["Akcie","#F37520","#fff","růst, ale kolísá"],["Dluhopisy","#FFB27A","#1a1a1a","stabilnější, menší výnos"],["Hotovost","#6a6a6a","#fff","jistota, bez výnosu"]].slice(0,R.S.bez_hotovosti?2:3);
-  const bars=(rows,left,title,xl,lo,hi)=>{const W=690,H=380,top=300,slot=W/yrs.length,bw=Math.round(slot*0.66);
-    let h=`<div style="position:absolute;left:${left}px;top:248px;font-weight:900;font-size:24px">${title}</div>`;
-    rows.forEach((r,i)=>{let y0=top+H;const x=Math.round(left+i*slot+(slot-bw)/2);
-      AC.forEach((c,j)=>{const v=r[j]||0;if(!v)return;const hh=Math.round(H*v/100);y0-=hh;
-        h+=`<div style="position:absolute;left:${x}px;top:${y0}px;width:${bw}px;height:${hh}px;background:${c[1]};display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:${c[2]}">${hh>=22?v+" %":""}</div>`});
-      h+=`<div style="position:absolute;left:${Math.round(left+i*slot)}px;top:${top+H+10}px;width:${Math.round(slot)}px;text-align:center;font-size:17px;color:#cfcfcf">${yrs[i]}</div>`});
-    h+=`<div style="position:absolute;left:${left}px;top:${top+H+40}px;width:${W}px;text-align:center;font-size:16px;color:#9a9a9a">${xl}</div>
-     <div style="position:absolute;left:${left}px;top:${top+H+72}px;width:${W}px;display:flex;justify-content:space-between;font-size:17px;font-weight:700"><span style="color:#cfcfcf">← ${lo}</span><span style="color:#F37520">${hi} →</span></div>`;
-    return h};
-  const lg=AC.map(c=>`<div style="display:flex;align-items:center;gap:14px"><span style="width:34px;height:34px;border-radius:6px;background:${c[1]};flex:none"></span><span><b style="font-size:20px">${c[0]}</b><br><span style="font-size:16px;color:#cfcfcf">${c[3]}</span></span></div>`).join("");
-  F.push({g:"a",h:chrome("Doporučená alokace portfolia","Čím déle peníze necháte pracovat, tím víc může být v akciích")+`<div style="position:absolute;left:80px;top:160px;width:1440px;display:flex;gap:64px">${lg}</div>${bars(yrs.map(y=>FPE.bezHot(FPE.alok(y),R.S)),80,"Když spoříte na cíl","Za kolik let peníze budete potřebovat","cíl brzy: víc jistoty","cíl daleko: víc růstu")}${bars(tr.map(a=>FPE.bezHot(a,R.S)),830,"Když z peněz čerpáte rentu","Roky","kratší: víc jistoty","delší: víc růstu")}
-   <div class="foot">Mezi body grafu lineární interpolace podle horizontu cíle. Zdroj: Morningstar, metodika ZFP.</div>`,lbl:"Alokace"});
+  /* alokace (12/2026): 2 témata (cíl, renta), každé 3 scénáře 0 / 5 / 30 let jako snímky jedné skupiny – sloupec a popisky se plynule přelévají (Morph).
+     Má být srozumitelná i laikovi: popisky přímo u barev, jedna věta proč. Bez cílů konkrétního klienta. */
+  const AC=[["Akcie","#F37520","#fff","růst, ale kolísá"],["Dluhopisy","#FFB27A","#1a1a1a","stabilnější, menší výnos"],["Hotovost","#6a6a6a","#fff","jistota, bez výnosu"]];
+  const alFrame=(g,sub,r,sc,ix,lbl)=>{const T=200,H=580,X=150,BW=300;let y0=T+H;const seg=[],cen=[];
+    AC.forEach((c,j)=>{const v=Math.max(0,r[j]||0),hh=Math.round(H*v/100);y0-=hh;seg.push(`<div class="k" data-k="${g}s${j}" style="position:absolute;left:${X}px;top:${y0}px;width:${BW}px;height:${hh}px;background:${c[1]};color:${c[2]};display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900;overflow:hidden;border-radius:${j===0?"0 0 10px 10px":j===2?"10px 10px 0 0":"0"}">${hh>=48?v+" %":""}</div>`);cen.push(v?y0+hh/2:null)});
+    /* popisky u barev: střed segmentu, ale aspoň 74 px od sebe */
+    const ord=[2,1,0].filter(j=>cen[j]!=null);let prev=-1e9;ord.forEach(j=>{cen[j]=Math.max(cen[j],prev+74);prev=cen[j]});const over=prev-(T+H-20);if(over>0)ord.forEach(j=>cen[j]-=over);
+    const lab=AC.map((c,j)=>`<div class="k" data-k="${g}l${j}" style="position:absolute;left:${X+BW+28}px;top:${Math.round((cen[j]==null?T+H:cen[j])-30)}px;width:330px;opacity:${cen[j]==null?0:1}"><div style="font-size:26px;font-weight:900;color:${c[1]==="#6a6a6a"?"#cfcfcf":c[1]}">${c[0]} ${r[j]||0} %</div><div style="font-size:18px;color:#b4b4b4">${c[3]}</div></div>`).join("");
+    const tl=[0,5,10,15,20,25,30],TX=860,TW=640,xOf=y=>TX+TW*y/30;
+    const ticks=tl.map(y=>`<div style="position:absolute;left:${xOf(y)-30}px;top:742px;width:60px;text-align:center;font-size:17px;color:#8a8a8a">${y}</div>`).join("");
+    const dots=[0,5,30].map((y,k)=>`<div style="position:absolute;left:${xOf(y)-9}px;top:707px;width:18px;height:18px;border-radius:50%;background:${k===ix?"#F37520":"#3a3a3a"}"></div>`).join("");
+    return {g,lbl,h:chrome("Doporučená alokace portfolia",sub)+seg.join("")+lab+
+     `<div class="card" style="left:${TX-40}px;top:200px;width:${TW+80}px;height:400px"></div>
+     <div class="k" data-k="${g}ic" style="position:absolute;left:${TX}px;top:240px;width:110px;height:110px;border-radius:50%;background:#F37520;display:flex;align-items:center;justify-content:center">${sc.ic.replace(/width="44" height="44"/,'width="60" height="60"')}</div>
+     <div style="position:absolute;left:${TX}px;top:380px;width:${TW}px;font-size:46px;font-weight:900;line-height:1.1">${sc.t}</div>
+     <div style="position:absolute;left:${TX}px;top:450px;width:${TW}px;font-size:24px;line-height:1.4;color:#d6d6d6">${sc.d}</div>
+     <div style="position:absolute;left:${TX}px;top:715px;width:${TW}px;height:2px;background:#3a3a3a"></div>
+     <div class="k" data-k="${g}tl" style="position:absolute;left:${TX}px;top:714px;width:${Math.max(4,xOf(sc.y)-TX)}px;height:4px;background:#F37520"></div>${dots}${ticks}
+     <div style="position:absolute;left:${TX}px;top:774px;width:${TW}px;text-align:center;font-size:17px;color:#8a8a8a">${sc.ax}</div>
+     <div class="k" data-k="${g}pt" style="position:absolute;left:${xOf(sc.y)-15}px;top:701px;width:30px;height:30px;border-radius:50%;background:#F37520;box-shadow:0 0 0 8px rgba(243,117,32,.25)"></div>
+     <div class="foot">Mezi uvedenými horizonty se rozložení plynule mění. Zdroj: Morningstar, metodika ZFP.</div>`}};
+  const SCC=[{y:0,ic:ICON.bydleni,t:"Peníze potřebuji hned",d:"Třeba na koupi bydlení teď. Peníze nesmí kolísat, proto je všechno v hotovosti."},
+    {y:5,ic:ICON.auto,t:"Auto za 5 let",d:"Na kratší dobu hlavně dluhopisy. Trocha akcií přidá růst a výkyvy stihnou do nákupu odeznít."},
+    {y:30,ic:ICON.duchod,t:"Důchod za 30 let",d:"Za 30 let čas výkyvy vyrovná. Proto hlavně akcie – dlouhodobě vydělávají nejvíc."}];
+  const SCR=[{y:0,ic:ICON.duchod,t:"Rentu čerpám hned",d:"I když z peněz už berete, většina z nich pracuje ještě roky. Proto mix: akcie pro růst, dluhopisy a hotovost na nejbližší výplaty."},
+    {y:5,ic:ICON.duchod,t:"Renta za 5 let",d:"Do začátku čerpání zbývá pár let – o něco víc akcií, ale pořád silná stabilní část."},
+    {y:30,ic:ICON.duchod,t:"Renta za 30 let",d:"Než začnete čerpat, uplyne 30 let. Peníze můžou růst hlavně v akciích."}];
+  const YI={0:0,5:3,30:9};
+  SCC.forEach((sc,i)=>F.push(alFrame("al","Když spoříte na cíl – podle toho, kdy peníze budete potřebovat",FPE.bezHot(FPE.alok(sc.y),R.S),{...sc,ax:"Za kolik let peníze potřebujete"},i,`Alokace: cíl ${sc.y} let`)));
+  SCR.forEach((sc,i)=>F.push(alFrame("ar","Když z peněz čerpáte rentu – podle toho, kdy čerpání začne",FPE.bezHot(tr[YI[sc.y]],R.S),{...sc,ax:"Za kolik let začnete rentu čerpat"},i,`Alokace: renta za ${sc.y} let`)));
   // 4 finanční plán – animovaně: každý krok = jedna platba (jednorázově z majetku / pravidelně z cash flow)
   const planFrames=(withIns,G)=>{
   const out=[];
