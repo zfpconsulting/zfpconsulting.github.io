@@ -5554,14 +5554,14 @@ function buildFrames(I,R){
      <div class="k" data-k="${g}pt" style="position:absolute;left:${xOf(sc.y)-15}px;top:701px;width:30px;height:30px;border-radius:50%;background:#F37520;box-shadow:0 0 0 8px rgba(243,117,32,.25)"></div>
      <div class="foot">Mezi uvedenými horizonty se rozložení plynule mění. Zdroj: Morningstar, metodika ZFP.</div>`}};
   const alTab=()=>{const r0=FPE.bezHot(FPE.alok(0),R.S),CX=320,CW=120,RY=[256,301,346],RH=44;
-    const seg=AC.map((c,j)=>`<div class="k" data-k="als${j}" style="position:absolute;left:${CX}px;top:${RY[j]}px;width:${CW}px;height:${RH}px;background:${c[1]};opacity:${(r0[j]||0)?.45:0};color:transparent;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900;overflow:hidden;border-radius:6px"></div>`).join("");
-    const lab=AC.map((c,j)=>`<div class="k" data-k="all${j}" style="position:absolute;left:${CX+CW+20}px;top:${RY[j]}px;width:330px;opacity:0"><div style="font-size:26px;font-weight:900">${c[0]}</div><div style="font-size:18px"></div></div>`).join("");
-    return {g:"al",lbl:"Alokace",h:chrome("Doporučená alokace portfolia","Jak vybíráme správné rozložení aktiv pro každý cíl")+`<div style="position:absolute;left:80px;top:180px;color:#F37520;font-weight:900;font-size:20px">Pro dosažení cíle</div>${tab(yrs.map(y=>FPE.bezHot(FPE.alok(y),R.S)),215,0)}<div style="position:absolute;left:318px;top:213px;width:124px;height:${R.S.bez_hotovosti?134:178}px;border:2px solid #F37520;border-radius:8px;pointer-events:none"></div>
+    const seg=AC.map((c,j)=>`<div class="k" data-k="as${j}" style="position:absolute;left:${CX}px;top:${RY[j]}px;width:${CW}px;height:${RH}px;background:${c[1]};opacity:${(r0[j]||0)?.45:0};color:transparent;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900;overflow:hidden;border-radius:6px"></div>`).join("");
+    const lab=AC.map((c,j)=>`<div class="k" data-k="al${j}" style="position:absolute;left:${CX+CW+20}px;top:${RY[j]}px;width:330px;opacity:0"><div style="font-size:26px;font-weight:900">${c[0]}</div><div style="font-size:18px"></div></div>`).join("");
+    return {g:"a",lbl:"Alokace",h:chrome("Doporučená alokace portfolia","Jak vybíráme správné rozložení aktiv pro každý cíl")+`<div style="position:absolute;left:80px;top:180px;color:#F37520;font-weight:900;font-size:20px">Pro dosažení cíle</div>${tab(yrs.map(y=>FPE.bezHot(FPE.alok(y),R.S)),215,0)}<div style="position:absolute;left:318px;top:213px;width:124px;height:${R.S.bez_hotovosti?134:178}px;border:2px solid #F37520;border-radius:8px;pointer-events:none"></div>
      <div style="position:absolute;left:80px;top:440px;color:#F37520;font-weight:900;font-size:20px">Pro čerpání renty</div>${tab(tr.map(a=>FPE.bezHot(a,R.S)),475)}`+seg+lab+
-     `<div class="k" data-k="al3d" data-deep data-3d="alloc" style="position:absolute;left:90px;top:190px;width:380px;height:600px;opacity:0;--al:0,0,0"></div>
-     <div class="k" data-k="alic" style="position:absolute;left:860px;top:240px;width:110px;height:110px;border-radius:50%;background:#F37520;opacity:0;transform:scale(.3)"></div>
-     <div class="k" data-k="altl" style="position:absolute;left:860px;top:714px;width:4px;height:4px;background:#F37520;opacity:0"></div>
-     <div class="k" data-k="alpt" style="position:absolute;left:845px;top:701px;width:30px;height:30px;border-radius:50%;background:#F37520;opacity:0"></div>
+     `<div class="k" data-k="a3d" data-deep data-3d="alloc" style="position:absolute;left:90px;top:190px;width:380px;height:600px;opacity:0;--al:0,0,0"></div>
+     <div class="k" data-k="aic" style="position:absolute;left:860px;top:240px;width:110px;height:110px;border-radius:50%;background:#F37520;opacity:0;transform:scale(.3)"></div>
+     <div class="k" data-k="atl" style="position:absolute;left:860px;top:714px;width:4px;height:4px;background:#F37520;opacity:0"></div>
+     <div class="k" data-k="apt" style="position:absolute;left:845px;top:701px;width:30px;height:30px;border-radius:50%;background:#F37520;opacity:0"></div>
      <div class="foot">Mezi body tabulky lineární interpolace podle horizontu cíle. Zdroj: Morningstar, metodika ZFP.</div>`}};
   const SCC=[{y:0,ic:ICON.bydleni,t:"Peníze potřebuji hned",d:"Třeba na koupi bydlení teď. Peníze nesmí kolísat, proto je všechno v hotovosti."},
     {y:5,ic:ICON.auto,t:"Auto za 5 let",d:"Na kratší dobu hlavně dluhopisy. Trocha akcií přidá růst a výkyvy stihnou do nákupu odeznít."},
@@ -5570,7 +5570,7 @@ function buildFrames(I,R){
     {y:30,ic:ICON.duchod,t:"Renta za 30 let",d:"Než začnete čerpat, uplyne 30 let. Peníze můžou růst hlavně v akciích."}];
   const YI={0:0,5:3,30:9};
   F.push(alTab());   /* úvodní tabulka (jak byla dřív); sloupec „0 let“ se z ní přelije do prvního scénáře */
-  SCC.forEach((sc,i)=>F.push(alFrame("al","Když spoříte na cíl – podle toho, kdy peníze budete potřebovat",FPE.bezHot(FPE.alok(sc.y),R.S),{...sc,ax:"Za kolik let peníze potřebujete",pts:[0,5,30]},i,`Alokace: cíl ${sc.y} let`)));
+  SCC.forEach((sc,i)=>F.push(alFrame("a","Když spoříte na cíl – podle toho, kdy peníze budete potřebovat",FPE.bezHot(FPE.alok(sc.y),R.S),{...sc,ax:"Za kolik let peníze potřebujete",pts:[0,5,30]},i,`Alokace: cíl ${sc.y} let`)));
   SCR.forEach((sc,i)=>F.push(alFrame("ar","Když z peněz čerpáte rentu – podle toho, kdy čerpání začne",FPE.bezHot(tr[YI[sc.y]],R.S),{...sc,ax:"Za kolik let začnete rentu čerpat",pts:[0,30]},i,`Alokace: renta za ${sc.y} let`)));
   // 4 finanční plán – animovaně: každý krok = jedna platba (jednorázově z majetku / pravidelně z cash flow)
   const planFrames=(withIns,G)=>{
@@ -6316,7 +6316,7 @@ function scaleStage(boxEl,stageEl){const w=boxEl.clientWidth;stageEl.style.trans
    SVG pod ním zůstává jako záloha – náhledy, tisk a PPTX ho používají vždy, a když 3D nejde (bez WebGL, chyba načtení), zůstane vidět. */
 let AU3D=null;
 function au3dMount(stage){try{
-  if(!AU3D&&FR.some(f=>f.g==="au"||f.g==="al"||f.g==="ar"))AU3D=import("./au3d.js?v=3").catch(e=>{console.warn("3D animace se nenačetly",e);return null});
+  if(!AU3D&&FR.some(f=>f.g==="au"||f.g==="a"||f.g==="ar"))AU3D=import("./au3d.js?v=3").catch(e=>{console.warn("3D animace se nenačetly",e);return null});
   if(!AU3D||!stage||!stage.querySelectorAll)return;
   const els=[...stage.querySelectorAll(".sl:not(.leave) [data-3d]")].filter(e=>!e._c3);if(!els.length)return;
   const still=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
