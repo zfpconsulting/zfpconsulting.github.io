@@ -1,6 +1,6 @@
 /* 3D animace pro slide „Auto pojistíme. A příjem?“ (fp.html, skupina au).
    Načítá se líně až při zobrazení slidu. Styl: tmavé objemy, bílé hrany/obrysy, oranžový oheň, červené srdce.
-   mount(el, "car"|"person", "pre"|"play"|"post") → {renderAt(t), start(), dispose()}
+   mount(el, "car"|"person"|"alloc", "pre"|"play"|"post") → {renderAt(t), start(), dispose()}
    Vše je deterministické podle času t (s) – test i appka kreslí stejný snímek pro stejné t. */
 import * as THREE from "./vendor/three-0.158/three.module.min.js";
 import { LineSegments2 } from "./vendor/three-0.158/lines/LineSegments2.js";
@@ -358,7 +358,41 @@ function personScene(el,mode){
   update(play?0:END);
   return finish(B,{update,end:END})}
 
+
+/* ============================ ALOKACE (fp.html, skupiny al / ar) ============================
+   Věž ze 100 kostek (5 × 2 × 10 pater, 1 patro = 10 %): akcie dole, dluhopisy, hotovost nahoře.
+   Cílové rozložení čte z CSS proměnné --al na prvku („akcie,dluhopisy,hotovost“) – při přechodu snímků ji
+   Morph přepíše a kostky, které mění barvu, se vlnou zespodu přetočí; z prázdné věže kostky spadnou shora. */
+function allocScene(el){
+  const B=base(el,new THREE.Vector3(3.1,3.3,10.2),new THREE.Vector3(0,1.62,0),20);
+  const {scene,camera,LM,renderer}=B,BG=0x161616;scene.background=new THREE.Color(BG);renderer.setClearColor(BG,1);scene.fog=new THREE.Fog(BG,14,26);
+  const S=.3,G=.035,NX=5,NZ=2,NY=10,COL=[0xF37520,0xFFB27A,0x6a6a6a];
+  const mats=COL.map(c=>solid(c,{roughness:.55,metalness:.05}));
+  const geo=new THREE.BoxGeometry(S,S,S),eg=new LineSegmentsGeometry().fromEdgesGeometry(new THREE.EdgesGeometry(geo)),em=LM(C.edge,1.3,.55);
+  const ped=withEdges(B,new THREE.BoxGeometry(NX*(S+G)+.3,.08,NZ*(S+G)+.3),solid(0x242424),30,LM(C.edge,1.6,.5));ped.position.y=.04;scene.add(ped);
+  const cubes=[];
+  for(let n=0;n<100;n++){const ly=Math.floor(n/10),k=n%10,ix=k%NX,iz=Math.floor(k/NX);
+    const g=new THREE.Group(),m=new THREE.Mesh(geo,mats[0]);m.castShadow=true;m.receiveShadow=true;g.add(m);g.add(new LineSegments2(eg,em));
+    const home=new THREE.Vector3((ix-(NX-1)/2)*(S+G),.08+S/2+ly*(S+G),(iz-(NZ-1)/2)*(S+G));g.position.copy(home);g.visible=false;scene.add(g);
+    cubes.push({g,m,home,ly,k,from:-1,to:-1,ts:0})}
+  const parse=()=>{const v=(el.style.getPropertyValue("--al")||"").split(",").map(x=>Math.max(0,+x||0));while(v.length<3)v.push(0);
+    const tot=v[0]+v[1]+v[2];if(!tot)return new Array(100).fill(-1);
+    let c=v.map(x=>Math.round(x*100/tot));const d=100-c[0]-c[1]-c[2];c[c.indexOf(Math.max(...c))]+=d;
+    const out=[];c.forEach((x,j)=>{for(let i=0;i<x;i++)out.push(j)});return out};
+  let cur="",state=new Array(100).fill(-1);
+  const DUR=.75;
+  const update=t=>{const key=el.style.getPropertyValue("--al")||"";
+    if(key!==cur){cur=key;const nx=parse();cubes.forEach((c,n)=>{const vis=c.from<0?(t-c.ts<DUR+c.d?-1:c.to):c.to;c.from=state[n];c.to=nx[n];c.ts=t+.15;c.d=c.ly*.075+c.k*.012;state[n]=nx[n]})}
+    cubes.forEach(c=>{const u=clamp((t-c.ts-c.d)/DUR,0,1),g=c.g;g.rotation.set(0,0,0);g.position.copy(c.home);g.scale.setScalar(1);
+      if(c.from===c.to){g.visible=c.to>=0;if(c.to>=0)c.m.material=mats[c.to];return}
+      if(c.from<0){/* pád shora */g.visible=u>0;c.m.material=mats[c.to];const e=1-Math.pow(1-u,3);g.position.y=c.home.y+(1-e)*3.2;g.rotation.y=(1-e)*1.2;return}
+      if(c.to<0){/* odlet */g.visible=u<1;c.m.material=mats[c.from];g.position.y=c.home.y+eio(u)*1.2;g.scale.setScalar(1-eio(u));return}
+      /* přetočení do nové barvy */g.visible=true;const e=eio(u);c.m.material=mats[e<.5?c.from:c.to];g.rotation.x=e*Math.PI;g.position.y=c.home.y+Math.sin(Math.PI*u)*.22;g.position.z=c.home.z+Math.sin(Math.PI*u)*.18});
+    camera.position.set(3.1+Math.sin(t*.35)*.35,3.3,10.2);camera.lookAt(0,1.62,0)};
+  update(0);
+  return finish(B,{update,end:0})}
+
 export function mount(el,kind,mode){
   const gl=document.createElement("canvas").getContext("webgl2")||document.createElement("canvas").getContext("webgl");if(!gl)return null;
-  const c=kind==="car"?carScene(el,mode):personScene(el,mode);
+  const c=kind==="car"?carScene(el,mode):kind==="alloc"?allocScene(el):personScene(el,mode);
   return c}
