@@ -41,6 +41,8 @@ jobs:
         run: node tests/formulare.run.mjs
       - name: Testy souborů u klientů (docs.js)
         run: node tests/docs.run.mjs
+      - name: Testy souboru s úkoly pro widget
+        run: node tests/widget-ukoly.run.mjs
       - name: Testy finančního plánu a dotazníku
         run: node tests/fp.run.mjs
         env:

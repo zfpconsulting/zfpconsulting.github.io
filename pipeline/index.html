@@ -1939,7 +1939,7 @@ async function gfetch(url,opt={}){
    Zůstává jen nastavení zařízení (zámek, přístupový kód, motiv, tapeta, poslední záložka) a veřejná data (kurzy, fondy). */
 const WIPE_KEYS=["g_fid","g_synced","g_name","g_check","g_err","g_state","g_last","cal_cache","cal_hist","meet_links","call_pending","dz_failed","px_newconf",
   "push_sig","tasks_sig","tasks_at","bk_week","bk_last","adm_list","team_share","share_mgr","snap_at","hb_last","fc_draft_v1","dk_draft_v1","uv_ui_v1","db_rows_v1",
-  "fp_dotaznik_draft_v1","dz_poradce_v1","pp_docs_folder","gem_key","demo_mode","crm_store_v1"];
+  "fp_dotaznik_draft_v1","dz_poradce_v1","pp_docs_folder","wt_sig","gem_key","demo_mode","crm_store_v1"];
 /* Firebase (app + auth + firestore, ~1 MB JS) – načte se jednou a až když je potřeba (sdílené obchody, schránka dotazníku), ne při startu appky */
 let fbP=null;
 function fbLib(){const B="https://www.gstatic.com/firebasejs/12.19.0/";
@@ -2001,7 +2001,7 @@ const GSync=(()=>{
       const now=mergeDocs(merged,LStore.docs()), nowS=JSON.stringify(now);
       if(nowS!==JSON.stringify(LStore.docs()))LStore.replace(now);
       if(nowS!==mergedS)again=true;
-      last=Date.now();lsSet("g_synced",last);status("ok");try{window.Docs&&Docs.sync()}catch(e){}setTimeout(()=>{try{weeklyDriveBackup()}catch(e){}},3000);
+      last=Date.now();lsSet("g_synced",last);status("ok");try{window.Docs&&Docs.sync()}catch(e){}setTimeout(()=>{try{weeklyDriveBackup()}catch(e){}try{widgetTasksFile()}catch(e){}},3000);
     }catch(e){console.warn(e);status(e.code===401?"expired":"error",e.message)}
     finally{busy=false;if(again){again=false;soon()}}
   }
@@ -6263,6 +6263,32 @@ async function weeklyDriveBackup(){try{
   const r=await(await gfetch("https://www.googleapis.com/drive/v3/files?q="+q+"&spaces=drive&fields=files(id,name)&orderBy=name desc&pageSize=50")).json();
   for(const f of (r.files||[]).slice(8))await gfetch("https://www.googleapis.com/drive/v3/files/"+f.id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({trashed:true})});
 }catch(e){console.warn("backup",e)}}
+/* --- malý soubor s otevřenými úkoly na Disku pro widget na ploše iPhonu (celý data.json má ~1 MB, widget přečte max 256 KB) ---
+   jen admin; 1. řádek = verze a čas změny, dál 1 řádek = 1 úkol: termín | čas | klient | text. Zapisuje se jen při změně úkolů. */
+const WT_NAME="Vojtova pipeline – úkoly.txt";
+function widgetTasksText(docs){
+  const all=Object.entries(docs).filter(([k,v])=>k.startsWith("mytasks/")&&v),c=(x,n)=>String(x||"").replace(/\s*\|\s*/g," / ").replace(/\s+/g," ").trim().slice(0,n);
+  const u=all.reduce((m,[,v])=>Math.max(m,+v._u||0),0);   /* i smazané a hotové úkoly – ať se soubor přepíše i po „Zpět“ */
+  const rows=all.filter(([,v])=>!v._del&&!v.done&&!v.hidden&&String(v.text||"").trim())
+    .map(([,v])=>({d:v.due||"",h:v.dueTime||"",c:c(v.client,60),t:c(tkLines(v.text).join(" · "),160)}))
+    .sort((a,b)=>(a.d||"9999").localeCompare(b.d||"9999")||(a.h||"99").localeCompare(b.h||"99")||a.c.localeCompare(b.c,"cs"));
+  return ["ukoly v1 | "+new Date(u||0).toISOString()+" | "+rows.length,...rows.slice(0,60).map(r=>[r.d,r.h,r.c,r.t].join(" | "))].join("\n")}
+let wtBusy=false;
+async function widgetTasksFile(){
+  if(wtBusy||DEMO||!isAdminUser()||!GAuth.token()||!navigator.onLine)return;
+  const body=widgetTasksText(LStore.docs());if(body===lsGet("wt_sig"))return;
+  wtBusy=true;
+  try{
+    const DRV="https://www.googleapis.com/drive/v3/files",UP="https://www.googleapis.com/upload/drive/v3/files",TXT="text/plain; charset=UTF-8";
+    const find=async()=>{const q=encodeURIComponent("name='"+WT_NAME+"' and trashed=false");
+      return (await(await gfetch(DRV+"?q="+q+"&spaces=drive&fields=files(id)&orderBy=modifiedTime desc")).json()).files?.[0]?.id||""};
+    const id=await find();   /* hledá se pokaždé (zápis je jen při změně úkolů) – smazaný soubor se tak založí znovu */
+    if(id)await gfetch(UP+"/"+id+"?uploadType=media",{method:"PATCH",headers:{"Content-Type":TXT},body});
+    else{const b="wt"+newId();
+      await gfetch(UP+"?uploadType=multipart&fields=id",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+b},
+        body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:WT_NAME,mimeType:"text/plain",description:"Otevřené úkoly z Pipeline pro widget na ploše"})}\r\n--${b}\r\nContent-Type: ${TXT}\r\n\r\n${body}\r\n--${b}--`})}
+    lsSet("wt_sig",body);
+  }catch(e){console.warn("widget úkoly",e)}finally{wtBusy=false}}
 let sheetEnter=false;
 /* opt.save = formulář: vlevo Zrušit (s dotazem na neuložené změny), vpravo Uložit; bez něj čistě zobrazovací okno jen s Hotovo */
 let sheetSave=null,sheetDirty=false;
