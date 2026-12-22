@@ -65,8 +65,8 @@ const tests = {
     await page.click("#bMail"); await page.waitForSelector("#mTxt");
     let t = await page.$eval("#mTxt", e => e.value);
     assert(t.startsWith("Dobrý den, pane inženýre,\n\nposílám shrnutí finančního plánu"), "úvod: " + t.slice(0, 80));
-    assert(/Následné kroky\nZřízení akciového portfolia Conseq \+ (jednorázový vklad [\d\s]+Kč \+ )?nastavení trvalého příkazu na [\d\s]+Kč/.test(t), "zřízení + trvalý příkaz: " + t);
-    assert(/Sjednání životního pojištění|Zrušení aktuálního životního pojištění/.test(t), "ŽP v krocích");
+    assert(/Následné kroky\n1\. Zřízení akciového portfolia Conseq – (jednorázový vklad [\d\s]+Kč a )?trvalý příkaz [\d\s]+Kč měsíčně/.test(t), "zřízení + trvalý příkaz: " + t);
+    assert(/Sjednání (nového )?životního pojištění/.test(t), "ŽP v krocích");
     assert(/ozvu telefonicky/.test(t), "bez termínu podpisu obecná věta");
     eq(await page.$eval("#mTo", e => e.value), "novak@example.cz", "adresát z kontaktu");
     await page.click("[data-a=x]");
@@ -83,6 +83,37 @@ const tests = {
     assert(/^FP_.*\.pptx$/.test(dl.suggestedFilename()), "stažená příloha: " + dl.suggestedFilename());
     eq(errors, [], "bez chyb");
     await ctx.close();
+  },
+  async "shrnutí mailem na míru: motto, cíle s termínem, pojištění, peníze; vynechané slidy a nedomluvené produkty v textu nejsou"() {
+    const { ctx, page, errors } = await open();
+    const mail = () => page.evaluate(() => mailCompose().replace(/\u00a0/g, " "));
+    let t = await mail();
+    assert(t.includes("„Chci, aby rodina měla jistotu, a jednou vlastní byt bez velké hypotéky.“"), "motto klienta: " + t);
+    assert(/• Rezerva: [\d ]+ Kč – máte ji pokrytou hned/.test(t) && t.includes("• Byt – vlastní zdroje: 1 200 000 Kč za 7 let") && t.includes("• Renta: 40 000 Kč měsíčně od 67 let"), "cíle: " + t);
+    assert(/• Ukázkový Klient: invalidita III\. stupně až [\d ]+ Kč, úmrtí až [\d ]+ Kč/.test(t) && t.includes("• Ema: trvalé následky úrazu"), "pojištění: " + t);
+    assert(/Co to znamená v penězích: ze stávajícího majetku vložíte [\d ]+ Kč, .* a pojištění vyjde na 1 600 Kč měsíčně\./.test(t), "peníze: " + t);
+    assert(t.includes("stávající zrušíme, až bude nové platit") && t.includes("nejde o záruku výnosu"), "pojistka a upozornění");
+    eq(await page.evaluate(() => mailSubject()), "Finanční plán – Ukázkový Klient: shrnutí a další kroky", "předmět");
+    /* nedomluvený produkt není v krocích; vynechané slidy pojištění, plánu a motivace zmizí i z textu */
+    await page.evaluate(() => { inp().platby = { [platbyRows().find(r => /realitní/i.test(r.nazev)).key]: { ok: false } }; });
+    t = await mail(); assert(!/realitního fondu/.test(t) && /akciového portfolia/.test(t), "nedomluvené v krocích není: " + t);
+    /* vynechání přepočítá plán a pořadí slidů se může posunout → po jednom, dokud nějaký zbývá */
+    await page.evaluate(() => { for (let n = 0, i; n < 60 && (i = FR.findIndex(f => /^(zp\d|deti|p2?|h)$/.test(f.g) && !f.skip)) >= 0; n++) toggleSkip(i, true); });
+    t = await mail(); assert(!/pojištění vyjde|životního pojištění|Co plánem získáte|„Chci/.test(t), "vynechané slidy: " + t);
+    eq(errors, [], "bez chyb"); await ctx.close();
+  },
+  async "shrnutí mailem na míru: krácený cíl řekne otevřeně; invalidita III. stupně sedí na plán u všech pojišťoven"() {
+    const { ctx, page, errors } = await open(); let t;
+    const mail = () => page.evaluate(() => mailCompose().replace(/\u00a0/g, " "));
+    /* na cíl nestačí peníze → mail to řekne, neslibuje plnou částku */
+    await setPlan(page, { cile: [{ nazev: "Auto", castka: 3000000, za_let: 4 }] });
+    t = await mail(); assert(/• Auto: [\d ]+ Kč za 4 roky \(z původně zamýšlených 3 000 000 Kč\)/.test(t), "krácený cíl: " + t);
+    /* všechny pojišťovny: názvy rizik se poznají a text je čistý */
+    for (const p of ["nn", "koop", "generali", "uniqa", "allianz", "cpp", "csob"]) {
+      await setPlan(page, { cile: [{ nazev: "Byt", castka: 1200000, za_let: 7 }], nastaveni: { pojistovna: p }, pojisteni: { pojistovna: p, zivotni: { stav: 1200, navrh: 1600 } } });
+      t = await mail(); assert(t.includes("invalidita III. stupně až 4 800 000 Kč, úmrtí až 4 9") && !/[<>]|undefined|NaN|Infinity/.test(t), p + ": " + t);
+    }
+    eq(errors, [], "bez chyb"); await ctx.close();
   },
   async "shrnutí PDF: celý plán na jedné A4 – cíle a splnění, investice, DIP, pojištění, kroky; vynechané slidy sekci skryjí"() {
     const { ctx, page, errors } = await open();
