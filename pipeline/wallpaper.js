@@ -45,7 +45,7 @@ html.wp.wpn #wpS{opacity:.14}
 :root{--wp-glass:rgba(255,255,255,.94)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--wp-glass:rgba(22,22,24,.93)}}
 :root[data-theme="dark"]{--wp-glass:rgba(22,22,24,.93)}
-html.wp .panel,html.wp .group,html.wp .tile:not(.pstack .tile){background:var(--wp-glass)!important;-webkit-backdrop-filter:blur(18px) saturate(150%);backdrop-filter:blur(18px) saturate(150%)}
+html.wp .panel,html.wp .group,html.wp .tile:not(.pstack .tile){background:var(--wp-glass)!important}/* bez rozostření: karty leží na plném podkladu záložky, nebylo vidět a brzdilo každý snímek */
 html.wp .card{background:var(--wp-glass)!important}`;
 document.head.append(st);
 const c=document.createElement("canvas"),sc=document.createElement("div"),lab=document.createElement("div");c.id="wpC";sc.id="wpS";lab.id="wpM";c.setAttribute("aria-hidden","true");lab.setAttribute("aria-hidden","true");
@@ -133,10 +133,11 @@ function mk(m){const s=S[m];const p={};
   fog=s.fog?Array.from({length:5},(_,i)=>({x:R(0,W),y:P(0,1090+i*40)[1],v:R(.2,.5)*(i%2?1:-1),r:R(.25,.45)})):[];
   parts=p}
 /* ---------- smyčka ---------- */
-let base=null,prev=null,fadeT=0,t0=performance.now(),last=0,run=true;
+let base=null,prev=null,fadeT=0,t0=performance.now(),last=0,run=true,scr=-1e3;
 function frame(now){
   if(!run)return;requestAnimationFrame(frame);
-  if(now-last<33)return;const dt=Math.min(3,(now-last)/16.7);last=now;const t=(now-t0)/1000;const s=S[M];
+  if(now-last<33||last&&(now-scr<150||document.querySelector("dialog[open]")))return;   /* při posouvání a pod otevřeným oknem tapeta stojí – výkon patří appce */
+  const dt=Math.min(3,(now-last)/16.7);last=now;const t=(now-t0)/1000;const s=S[M];
   x.setTransform(dpr,0,0,dpr,0,0);x.drawImage(base,0,0,W,H);
   const wind=s.wind*(1+(s.gust?Math.max(0,Math.sin(t*.35))*1.4:0))*(.7+.3*Math.sin(t*.25));
   flags(base,t,.6);
@@ -169,6 +170,7 @@ function setMonth(m,fade){if(fade&&base){prev=snapshot();fadeT=0}M=m;base=drawBa
   lab.textContent=MN[M];lab.classList.add("on");clearTimeout(setMonth.h);setMonth.h=setTimeout(()=>lab.classList.remove("on"),3500);if(RM)paintOnce()}
 function paintOnce(){run=true;last=0;frame(performance.now()+99);run=false}
 function size(){dpr=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;c.width=W*dpr;c.height=H*dpr;K=Math.max(W/IW,H/IH);OX=(W-IW*K)/2;OY=(H-IH*K)*.35;base=drawBase(M);mk(M);prev=null;last=0;if(RM)paintOnce()}
+const onScr=()=>{scr=performance.now()};addEventListener("scroll",onScr,{passive:true,capture:true});
 let rt;const onRs=()=>{clearTimeout(rt);rt=setTimeout(size,150)};addEventListener("resize",onRs);
 /* skrytá stránka = žádné snímky; „omezit pohyb“ = jeden nehybný snímek */
 const go=()=>{if(!run){run=true;last=0;requestAnimationFrame(frame)}};
@@ -180,7 +182,7 @@ size();setMonth(M,false);
 const iv=setInterval(()=>{const m=want();if(m!==M)setMonth(m,true)},60000);
 window.__wpSet=v=>{MODE=v==="auto"||(+v>=1&&+v<=12)?String(v):"auto";const m=want();if(m!==M)setMonth(m,true)};
 run=false;if(RM)paintOnce();else onVis();
-return {info:()=>({month:M+1,name:MN[M],running:run,rm:RM}),stop(){run=false;clearInterval(iv);removeEventListener("resize",onRs);document.removeEventListener("visibilitychange",onVis);try{mq.removeEventListener("change",onRM)}catch(e){}
+return {info:()=>({month:M+1,name:MN[M],running:run,rm:RM}),stop(){run=false;clearInterval(iv);removeEventListener("resize",onRs);removeEventListener("scroll",onScr,{capture:true});document.removeEventListener("visibilitychange",onVis);try{mq.removeEventListener("change",onRM)}catch(e){}
   [c,sc,lab,st].forEach(e=>e.remove());document.documentElement.classList.remove("wp","wpn");window.__wpSet=null}};
 }
 apply(ls.wp);
