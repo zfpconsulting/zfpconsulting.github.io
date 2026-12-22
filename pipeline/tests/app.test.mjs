@@ -52,6 +52,59 @@ const fbFake = (docs = {}) => async (page, ctx) => {
 const TOK = JSON.stringify({ at: "test-token-123456789012345", exp: Date.now() + 36e5, scope: "calendar.events" });
 
 export default {
+  async "plynulost: kalendář beze změny nepřekresluje, změna ano; výpadek kalendáře nesmaže události; listování během načítání"(env) {
+    const ev = (id, n, t) => ({ id, status: "confirmed", summary: "VK: " + t, start: { dateTime: inDays(n, 12).iso + ":00Z" }, end: { dateTime: inDays(n, 13).iso + ":00Z" } });
+    const G = { items: [ev("a", 1, "Testovací Alena")], fail: false, gate: null };
+    const { ctx, page, errors } = await openApp(env, { store: { ...STORE, "settings/main": { ...STORE["settings/main"], calPrefix: "VK:", calId: "x@group" } }, extra: { g_tok: TOK } });
+    await ctx.route(/googleapis\.com/, async r => { const u = r.request().url(), h = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 200, headers: h });
+      if (G.gate) await G.gate;
+      if (/calendar\/v3\/calendars/.test(u)) return G.fail ? r.fulfill({ status: 500, headers: h, body: "{}" }) : r.fulfill({ status: 200, headers: h, contentType: "application/json", body: JSON.stringify({ items: /pipeline%3Dtasks/.test(u) ? [] : G.items }) });
+      return r.fulfill({ status: 500, headers: h, body: "{}" }); });
+    await page.evaluate(async t => { localStorage.setItem("g_tok", t); setView("pipe"); await refreshCalendar(); }, TOK);
+    await page.waitForFunction(() => /Testovací Alena/.test($("calList").textContent)); await page.waitForTimeout(2500);
+    const same = await page.evaluate(async () => { const n = document.querySelector("#cols .card"), c = $("calList").firstChild; await refreshCalendar(); await fetchCalTab(false, true); await new Promise(r => setTimeout(r, 400)); return n.isConnected && c.isConnected; });
+    assert(same, "stejná data z kalendáře nesmí vyměnit karty na obrazovce");
+    G.items = [...G.items, ev("b", 2, "Druhý Bořek")];
+    await page.evaluate(() => refreshCalendar()); await page.waitForFunction(() => /Druhý Bořek/.test($("calList").textContent), null, { timeout: 4000 });
+    await page.evaluate(async () => { setView("cal"); await fetchCalTab(true); }); await page.waitForFunction(() => ctState === "ok" && ctEvents.length > 0);
+    const n0 = await page.evaluate(() => ctEvents.length);
+    G.fail = true; await page.evaluate(() => fetchCalTab(false, true)); G.fail = false;
+    eq(await page.evaluate(() => ctEvents.length), n0, "události po výpadku zůstaly");
+    await page.waitForFunction(() => !ctBusy);
+    let open; G.gate = new Promise(r => { open = r; });
+    const lab = await page.evaluate(() => { fetchCalTab(false, true); return $("ctMonthLabel").textContent; }); await page.waitForTimeout(150);
+    const lab2 = await page.evaluate(() => { ctStep(1); return new Promise(r => setTimeout(() => r($("ctMonthLabel").textContent), 200)); });
+    assert(lab !== lab2, "šipka během načítání na pozadí hned přepne období: " + lab + " → " + lab2);
+    G.gate = null; open(); await page.waitForFunction(() => !ctBusy);
+    eq(errors, [], "chyby"); await ctx.close();
+  },
+  async "plynulost: data na pozadí nepřekreslí kartu pod prstem ani rozepsané pole, série zápisů = pár překreslení"(env) {
+    const { ctx, page, errors } = await openApp(env, { store: STORE, width: 1300 });
+    await page.evaluate(() => setView("pipe")); await page.waitForTimeout(2500);
+    const b = await (await page.waitForSelector('.card[data-id="r1"] .name')).boundingBox();
+    await page.mouse.move(b.x + 5, b.y + 5); await page.mouse.down();
+    const held = await page.evaluate(async () => { const n = document.querySelector('.card[data-id="r1"]'); await db.doc("mytasks/x1").set({ text: "Úkol na pozadí", client: "", due: "", done: "" }); await new Promise(r => setTimeout(r, 500)); return n.isConnected; });
+    assert(held, "karta pod prstem zůstala na místě");
+    await page.mouse.up(); await page.waitForFunction(() => $("dlg").open, null, { timeout: 2000 });
+    await page.evaluate(() => $("dlg").close()); await page.waitForFunction(() => /Úkol na pozadí/.test($("todayList").textContent), null, { timeout: 3000 });
+    const n = await page.evaluate(async () => { let n = 0; const o = window.render; window.render = function () { n++; return o.apply(this, arguments); };
+      for (let i = 0; i < 20; i++) await db.doc("mytasks/s" + i).set({ text: "S" + i, client: "", due: "", done: "" }); await new Promise(r => setTimeout(r, 600)); window.render = o; return n; });
+    assert(n >= 1 && n <= 3, "20 zápisů za sebou = nejvýš 3 překreslení, je " + n);
+    /* rozepsané pole v záložce (vložené pro test) drží překreslení, dokud z něj uživatel neodejde */
+    const typed = await page.evaluate(async () => { const i = document.createElement("input"); $("todayList").append(i); i.focus(); i.value = "rozepsáno"; i.dispatchEvent(new Event("input", { bubbles: true }));
+      await db.doc("mytasks/t1").set({ text: "T1", client: "", due: "", done: "" }); await new Promise(r => setTimeout(r, 600)); const a = i.isConnected; i.blur(); await new Promise(r => setTimeout(r, 900)); return [a, i.isConnected]; });
+    eq(typed, [true, false], "pole drží při psaní, po opuštění se plocha obnoví");
+    eq(errors, [], "chyby"); await ctx.close();
+  },
+  async "okno otevřené hned po zavření jiného zůstane otevřené (klient z okna Dnes)"(env) {
+    const { ctx, page, errors } = await openApp(env, { store: STORE });
+    await page.evaluate(() => { openSheet("První", [document.createElement("p")]); }); await page.waitForTimeout(450);
+    await page.evaluate(() => { $("edDlg").close(); openSheet("Druhé", [document.createElement("p")]); }); await page.waitForTimeout(700);
+    eq(await page.evaluate(() => [$("edDlg").open, $("edTitle").textContent, $("edDlg").classList.contains("sheet-closing")]), [true, "Druhé", false], "druhé okno");
+    await page.evaluate(() => $("edDlg").close()); await page.waitForTimeout(500);
+    eq(await page.evaluate(() => $("edDlg").open), false, "zavření dál funguje"); eq(errors, [], "chyby"); await ctx.close();
+  },
   async "záložka Formuláře: načte se, vezme údaje klienta z karty (adresa, narození) a sestaví výpověď volnou formou"(env) {
     const { ctx, page, errors } = await openApp(env, { store: { ...STORE, "clients/k1": { name: "Jana Nováková", address: "Květinová 5, 602 00 Brno", birth: "1985-03-07", _u: 1 } } });
     await page.evaluate(() => setView("frm")); await page.waitForSelector("#frmBox .frm-top .seg button", { timeout: 5000 });
