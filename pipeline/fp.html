@@ -7191,31 +7191,70 @@ function kdyTxt(d,now=new Date()){const day=x=>{const y=new Date(x);y.setHours(0
   const cas=(VE_H.has(d.getHours())?"ve ":"v ")+d.getHours()+":"+String(d.getMinutes()).padStart(2,"0");
   const den=dd===0?"dnes":dd===1?"zítra":wk===0?"tento týden "+DNY_V[d.getDay()]:wk===1?"příští týden "+DNY_V[d.getDay()]:DNY_V[d.getDay()]+" "+d.getDate()+". "+(d.getMonth()+1)+".";
   return den+" "+cas}
+/* motto klienta do mailu: bez vlastních uvozovek; dlouhé se zkrátí na celé věty, a když to nejde, vynechá se */
+function mMotto(t){t=String(t||"").replace(/\s+/g," ").trim().replace(/^[„“”"']+|[“”"']+$/g,"").trim();if(t.length<=260)return t;
+  const m=t.slice(0,260).match(/^.*[.!?](?=\s|$)/);return m?m[0]:""}
+const MAIL_PRIL="V příloze máte celou prezentaci plánu. ";
+const mailSubject=()=>"Finanční plán – "+(R.persons.length>1?R.persons.map(p=>p.jmeno.trim().split(/\s+/)[0]).join(" a "):R.persons[0].jmeno.trim())+": shrnutí a další kroky";
+/* text na míru: motto → cíle a kdy budou → pojištění → kolik to stojí → očíslované kroky → termín. Stejná pravidla jako Shrnutí PDF:
+   vynechané slidy se nepíšou a co není „Domluveno“ v platebních údajích, do kroků ani součtů nejde. */
 function mailCompose(){
   const I=inp(),P=R.persons,noIns=!!((I.nastaveni||{}).bez_pojisteni);
   const osl=P.map(p=>mSalut((p.titul?p.titul+" ":"")+p.jmeno)).filter(Boolean);
-  const K=[];
-  /* oddělené finance: kroky za každého zvlášť (jménem) */
-  (R.odd?R.odd.map(o=>[o.jmeno.split(" ")[0]+": ",o.R]):[["",R]]).forEach(([pre,RR])=>RR.pozice.filter(p=>p.jednor>0.5||p.mesicne>0.5).sort((a,b)=>(b.mesicne*120+b.jednor)-(a.mesicne*120+a.jednor)).forEach(p=>{
-    K.push(pre+`Zřízení ${prodGen(p.nazev)}`+(p.jednor>0.5?` + jednorázový vklad ${kc(p.jednor)}`:"")+(p.mesicne>0.5?` + nastavení trvalého příkazu na ${kc(p.mesicne)}`:""))}));
-  const zpVis=!noIns&&R.pojNove>0&&visG(/^(zp\d|deti)$/);
-  if(zpVis){const ma=(R.poj&&R.poj[0]&&R.poj[0].stav>0)||(I.majetek||[]).some(a=>/Životní pojištění/.test(a.typ||""));
-    K.push(ma?"Zrušení aktuálního životního pojištění – realizace nového":"Sjednání životního pojištění")}
-  if((R.odd?R.odd.map(o=>o.R):[R]).some(RR=>RR.transakce.some(t=>t.bezpoplatku)))K.push("Převod PP na DPS");
+  const vg=re=>FR.some(f=>!f.skip&&re.test(f.g.replace(/^o\d/,"")));
+  /* oddělené finance: cíle i kroky za každého zvlášť (jménem) */
+  const parts=(R.odd?R.odd.map(o=>[o.jmeno.split(" ")[0]+": ",o.R]):[["",R]]),kcM=v=>kc(v)+" měsíčně",r1000=x=>Math.round(x/1000)*1000;
+  const agr=k=>((I.platby||{})[k]||{}).ok!==false,off=platbyRows().filter(r=>!agr(r.key)).map(r=>r.ref);
+  const poz=[];parts.forEach(([pre,RR])=>RR.pozice.filter(p=>(p.jednor>0.5||p.mesicne>0.5)&&!off.includes(p)).sort((a,b)=>(b.mesicne*120+b.jednor)-(a.mesicne*120+a.jednor)).forEach(p=>poz.push([pre,p])));
+  const cardsAll=!noIns&&vg(/^(zp\d|deti)$/)?insCardList():[],cards=cardsAll.filter(c=>agr(c.key));
+  const pojM=cards.length&&cards.length===cardsAll.length&&!cards.some(c=>c.mes0!=null)?R.pojNove:cards.reduce((a,c)=>a+c.mes,0);
   const L=[`Dobrý den${osl.length?", "+vyjmenuj(osl):""},`,"","posílám shrnutí finančního plánu, který jsme spolu prošli, ať máte vše podstatné po ruce."];
-  if(K.length)L.push("","Následné kroky",...K);
+  const mot=vg(/^h$/)?mMotto(I.motivace):"";
+  if(mot)L.push("",`Celý plán stojí na tom, co je pro Vás nejdůležitější: „${mot}“`);
+  /* cíle: nekrácený = částka a termín; krácený nebo nedosažený = otevřeně, kolik zatím vychází */
+  const C=[],pg=x=>x.replace(/: $/," – "),mesicu=n=>n+" "+(n===1?"měsíc":n<5?"měsíce":"měsíců"),let_=m=>{const n=Math.max(1,Math.round(m/12));return "za "+n+" "+(n===1?"rok":n<5?"roky":"let")};
+  if(vg(/^p2?$/))parts.forEach(([pre,Q])=>{
+    if(Q.rez&&Q.rez.cil>0)C.push(`${pg(pre)}Rezerva: ${kc(Q.rez.cil)} – `+(Q.rez.pmt?`naspořená za ${mesicu(Q.rez.months)}`:Q.rez.splneni>=0.995?"máte ji pokrytou hned":`zatím pokrytá z ${Math.round(Q.rez.splneni*100)} %`));
+    Q.cile.forEach(c=>{const ma=c.kraceno?c.dosazitelne:c.splneni>=0.995?c.castka:r1000(c.vysledek);
+      C.push(`${pg(pre)}${c.nazev}: ${kc(ma)} ${let_(c.months)}`+(ma<c.castka-0.5?` (z původně zamýšlených ${kc(c.castka)})`:""))});
+    if(Q.renta){const r=Q.renta,ma=r.kraceno?r.dosazitelneMes:r.mesicne,kr=r.kraceno&&ma<r.mesicne-0.5;
+      if(ma>0.5)C.push(`${pg(pre)}Renta: ${kcM(ma)} `+(P.length>1&&!R.odd?let_(r.months):`od ${Math.round(r.vekStart)} let`)+(r.starobni>0?" (včetně státního důchodu)":"")+(kr?` (z původně zamýšlených ${kc(r.mesicne)})`:!r.kraceno&&r.splneni<0.995?` (zatím splněná z ${splPct(r.splneni)} %)`:""))}});
+  if(C.length)L.push("","Co plánem získáte",...C.map(x=>"• "+x));
+  /* pojištění: jen hlavní rizika v korunách, celý rozpis je v prezentaci. Invalidita III. st. = jen řádky III. stupně; řádky „II. a III. st.“ se přičítají
+     jen u Generali (skládají se na sebe), jinde (Allianz) by součet sliboval víc, než kolik plán počítá */
+  if(cards.length){const Z=cards.map(c=>{const rs=sumRows(c).filter(r=>r.jedn==="Kč"&&r.pc>0),sm=re=>rs.filter(r=>re.test(r.nazev)).reduce((a,r)=>a+r.pc,0);
+      const inv=sm(R.nn.pojistovna==="generali"?/^invalidit.*III\./i:/^invalidit\S*\s+(III|3)\./i),smrt=sm(/^(?!.*úraz).*(smrt|úmrt)/i),tn=sm(/^trvalé následky/i),z=[];
+      if(inv)z.push(`invalidita III. stupně až ${kc(inv)}`);if(smrt)z.push(`úmrtí až ${kc(smrt)}`);if(tn&&z.length<2)z.push(`trvalé následky úrazu ${kc(tn)}`);
+      return z.length?`${c.t.replace(/ \(dítě\)$/,"")}: ${z.join(", ")}`:""}).filter(Boolean);
+    if(Z.length)L.push("","Na co budete pojištění",...Z.map(x=>"• "+x))}
+  const jed=poz.reduce((a,[,p])=>a+p.jednor,0),mes=poz.reduce((a,[,p])=>a+p.mesicne,0),S=[];
+  if(jed>0.5)S.push(`ze stávajícího majetku vložíte ${kc(jed)}`);
+  if(mes>0.5)S.push(`do investic půjde ${kcM(mes)}`);
+  /* rezerva se dospořuje na spořicím účtu – není to produkt v realokaci, v součtu ale chybět nesmí */
+  const rezM=poz.some(([,p])=>/^Spořicí účet/i.test(p.nazev))?0:parts.reduce((a,[,Q])=>a+((Q.rez&&Q.rez.pmt)||0),0);
+  if(rezM>0.5)S.push(`na rezervu budete odkládat ${kcM(rezM)}`);
+  if(pojM>0.5)S.push(`pojištění vyjde na ${kcM(pojM)}`);
+  if(S.length)L.push("","Co to znamená v penězích: "+vyjmenuj(S)+".");
+  const K=poz.map(([pre,p])=>pre+`Zřízení ${prodGen(p.nazev)} – `+[p.jednor>0.5?`jednorázový vklad ${kc(p.jednor)}`:"",p.mesicne>0.5?`trvalý příkaz ${kcM(p.mesicne)}`:""].filter(Boolean).join(" a "));
+  parts.forEach(([pre,Q])=>(Q.produkty||[]).filter(x=>/Vypov/.test(x.pozn||"")&&!/Životní pojištění/i.test(x.nazev)).forEach(x=>K.push(pre+"Výpověď: "+x.nazev+" – peníze se použijí v plánu")));
+  if(cards.length){const ma=(R.poj&&R.poj[0]&&R.poj[0].stav>0)||(I.majetek||[]).some(a=>/Životní pojištění/.test(a.typ||""));
+    K.push(ma?"Sjednání nového životního pojištění – stávající zrušíme, až bude nové platit":"Sjednání životního pojištění")}
+  if(parts.some(([,Q])=>Q.transakce.some(t=>t.bezpoplatku)))K.push("Převod penzijního připojištění na doplňkové penzijní spoření");
+  if(K.length)L.push("","Následné kroky",...K.map((k,i)=>`${i+1}. ${k}`));
   const pd=MAILCFG.podpis&&MAILCFG.podpis.start?new Date(MAILCFG.podpis.start):null;
   L.push("",pd&&!isNaN(pd)?`${(s=>s.charAt(0).toUpperCase()+s.slice(1))(kdyTxt(pd))} bych se Vám ozval telefonicky ohledně elektronického podpisu (záležitost 15 minut).`:"Ohledně elektronického podpisu (záležitost 15 minut) se Vám ozvu telefonicky.");
+  L.push("",MAIL_PRIL+"Kdyby Vás k němu cokoli napadlo, stačí odpovědět na tento e-mail.");
+  if(C.length)L.push("","Částky cílů jsou v dnešních cenách a vycházejí z předpokladů plánu, nejde o záruku výnosu.");
   return L.join("\n")}
 function openMail(){flushUpdate();if(!R)return;
   const I=inp(),K=I.kontakt=I.kontakt||{};
   const ov=document.createElement("dialog");ov.className="mdlg";ov.setAttribute("aria-label","Shrnutí mailem");
   ov.innerHTML=`<div class="sheet"><div class="sbar"><button class="l" data-a="x">Zrušit</button><h2>Shrnutí mailem</h2><button class="r" data-a="send">Poslat</button></div><div class="sbody">
    <div class="g"><label class="f">Komu<input type="email" id="mTo" placeholder="email@klienta.cz" value="${esc(K.email||"")}"></label>
-   <label class="f">Předmět<input type="text" id="mSub" value="Shrnutí finančního plánu"></label></div>
+   <label class="f">Předmět<input type="text" id="mSub" value="${esc(mailSubject())}"></label></div>
    <label class="f">Text<textarea id="mTxt" spellcheck="true"></textarea></label>
    <div class="matt">${icoHTML("clip")}<span id="mAtt">Připravuju přílohu PowerPoint…</span></div>
-   <div class="hint">${MAILCFG.podpis?"Termín podpisu je z kalendáře (VK: … podpis).":"V kalendáři není budoucí „VK: "+esc(mParseName(R.persons[0].jmeno).sur||"Příjmení")+" podpis“ – termín doplň ručně."} Podpis doplní Mail sám.</div>
+   <div class="hint">${MAILCFG.podpis?"Termín podpisu je z kalendáře (VK: … podpis).":"V kalendáři není budoucí „VK: "+esc(mParseName(R.persons[0].jmeno).sur||"Příjmení")+" podpis“ – v textu je, že se ozveš telefonicky."} Podpis doplní Mail sám.</div>
    <div class="mf"><button class="btn btn--secondary" data-a="copy">${icoHTML("copy")}Kopírovat text</button></div></div></div>`;
   document.body.append(ov);try{ov.showModal()}catch(e){ov.setAttribute("open","")}
   const ta=ov.querySelector("#mTxt"),to=ov.querySelector("#mTo"),sb=ov.querySelector("#mSub");ta.value=mailCompose();
@@ -7226,7 +7265,7 @@ function openMail(){flushUpdate();if(!R)return;
   /* příloha: PPTX se staví hned po otevření okna, ať je při kliknutí na Poslat hotová (sdílení souboru musí proběhnout hned po kliknutí) */
   const att=ov.querySelector("#mAtt");let file=null,fail=false;
   makePptx((i,n)=>{if(att.isConnected)att.textContent=`Připravuju přílohu PowerPoint… ${i}/${n}`}).then(r=>{file=new File([r.blob],r.name,{type:"application/vnd.openxmlformats-officedocument.presentationml.presentation"});
-    att.textContent=`Příloha: ${r.name} (${Math.max(1,Math.round(r.blob.size/1024))} kB)`}).catch(err=>{console.error(err);fail=true;att.textContent="Přílohu se nepodařilo vytvořit – mail půjde bez ní."});
+    att.textContent=`Příloha: ${r.name} (${Math.max(1,Math.round(r.blob.size/1024))} kB)`}).catch(err=>{console.error(err);fail=true;ta.value=ta.value.replace(MAIL_PRIL+"Kdyby Vás k němu","Kdyby Vás k plánu");att.textContent="Přílohu se nepodařilo vytvořit – mail půjde bez ní."});
   const canShare=f=>{try{return !!(f&&navigator.canShare&&navigator.canShare({files:[f]}))}catch(e){return false}};
   ov.querySelector("[data-a=send]").onclick=async()=>{const v=to.value.trim();if(v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){to.focus();to.classList.add("bad");toast("Zkontroluj e-mail klienta");return}to.classList.remove("bad");
     if(v&&v!==(K.email||"")){K.email=v;save()}
