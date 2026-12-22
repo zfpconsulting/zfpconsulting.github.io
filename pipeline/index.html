@@ -1797,10 +1797,14 @@ const LStore=(()=>{
   const save=()=>{if(saveT==null)saveT=setTimeout(flushSave,400)};
   addEventListener("pagehide",flushSave);addEventListener("beforeunload",flushSave);document.addEventListener("visibilitychange",()=>{if(document.hidden)flushSave()});
   /* odběratelé se zavolají jednou za dávku změn a jen pro kolekce, které se změnily (dřív každý zápis překreslil appku pro všechny kolekce) */
-  let dirty=new Set(),dirtyAll=false,emitQ=false;
-  const emit=col=>{if(col==null)dirtyAll=true;else dirty.add(col);if(emitQ)return;emitQ=true;
-    queueMicrotask(()=>{emitQ=false;const all=dirtyAll,d=dirty;dirtyAll=false;dirty=new Set();
-      [...subs].forEach(o=>{if(all||d.has(o.col))try{o.f()}catch(e){console.error(e)}})})};
+  let dirty=new Set(),fresh=new Set(),emitQ=false,batch=false;
+  const flushEmit=()=>{emitQ=false;const d=dirty,n=fresh;dirty=new Set();fresh=new Set();batch=true;
+    try{[...subs].forEach(o=>{if(n.has(o)||d.has(o.col))try{o.f()}catch(e){console.error(e)}})}finally{batch=false}
+    /* překreslení, o které si odběratelé řekli přes renderSoon(), proběhne jednou až po celé dávce */
+    if(typeof renderFlush==="function")try{renderFlush()}catch(e){console.error(e)}};
+  const queue=()=>{if(!emitQ){emitQ=true;queueMicrotask(flushEmit)}};
+  const emit=col=>{dirty.add(col);queue()};
+  const sub=o=>{subs.add(o);fresh.add(o);queue();return()=>{subs.delete(o);fresh.delete(o)}};
   const clean=v=>{const o={...v};delete o._u;delete o._f;return o};
   const plain=d=>JSON.parse(JSON.stringify(d));
   /* krok zpět / vpřed: zapisují se jen změny, které udělal uživatel (do 3 s po kliknutí nebo psaní),
@@ -1822,11 +1826,11 @@ const LStore=(()=>{
   const inCol=(name)=>Object.entries(s.docs).filter(([k,v])=>k.startsWith(name+"/")&&k.indexOf("/",name.length+1)<0&&!v._del);
   const api={
     collection(name){return{
-      onSnapshot(cb){const f=()=>cb({docs:inCol(name).map(([k,v])=>({id:k.slice(name.length+1),data:()=>clean(v)}))}),o={f,col:name};subs.add(o);queueMicrotask(f);return()=>subs.delete(o)},
+      onSnapshot(cb){const f=()=>cb({docs:inCol(name).map(([k,v])=>({id:k.slice(name.length+1),data:()=>clean(v)}))}),o={f,col:name};return sub(o)},
       async add(data){const id=newId();put(name+"/"+id,{...plain(data),_u:Date.now()});return{id}}
     }},
     doc(path){return{
-      onSnapshot(cb){const f=()=>{const v=s.docs[path],ok=!!v&&!v._del;cb({id:path.split("/").pop(),exists:ok,data:()=>ok?clean(v):undefined})},o={f,col:path.split("/")[0]};subs.add(o);queueMicrotask(f);return()=>subs.delete(o)},
+      onSnapshot(cb){const f=()=>{const v=s.docs[path],ok=!!v&&!v._del;cb({id:path.split("/").pop(),exists:ok,data:()=>ok?clean(v):undefined})},o={f,col:path.split("/")[0]};return sub(o)},
       async set(data){put(path,{...plain(data),_u:Date.now()})},
       async update(patch){const cur=s.docs[path];if(!cur||cur._del)throw new Error("Záznam neexistuje");put(path,{...clean(cur),...plain(patch),_u:Date.now()})},
       async delete(){put(path,{_del:true,_u:Date.now()})}
@@ -1839,7 +1843,10 @@ const LStore=(()=>{
     canUndo:()=>undoSt.length>0, canRedo:()=>redoSt.length>0, onHist(f){hsubs.add(f)},
     peek:()=>({u:undoSt.length?label(undoSt[undoSt.length-1]):"",r:redoSt.length?label(redoSt[redoSt.length-1]):""}),
     docs:()=>s.docs,
-    replace(docs){s.docs=docs;save();flushSave();emit()},
+    /* po synchronizaci se ozve jen kolekcím, ve kterých se opravdu něco změnilo */
+    replace(docs){const old=s.docs,ch=new Set();for(const k of new Set([...Object.keys(old),...Object.keys(docs)])){const c=k.split("/")[0];if(!ch.has(c)&&old[k]!==docs[k]&&!jeq(old[k],docs[k]))ch.add(c)}
+      s.docs=docs;save();flushSave();ch.forEach(c=>emit(c))},
+    batching:()=>batch,
     flush:flushSave,
     count:()=>Object.values(s.docs).filter(v=>!v._del).length
   };
@@ -2119,6 +2126,10 @@ function pipePeriodPts(p){
   const x=(settings.extras||[]).filter(x=>(x.per||(x.d?periodOf(x.d):""))===p).reduce((a,x)=>a+(+x.pts||0),0);
   const st=allStornos().filter(z=>z.d&&periodOf(z.d)===p).reduce((a,z)=>a+z.pts,0);
   return s+x-st}
+/* mezipaměť výpočtů jednoho překreslení: platí, dokud se nezmění data (leady, nastavení, tým) nebo den; render() ji vždy vyprázdní */
+let _qrM=new Map(),_qrK=[],_stoC=null;
+function calcCache(){const t=todayStr();if(_qrK[0]!==leads||_qrK[1]!==settings||_qrK[2]!==team||_qrK[3]!==t){_qrK=[leads,settings,team,t];_qrM=new Map();_stoC=null}}
+function calcReset(){_pc=null;_qrK=[]}
 let _pc=null;function passiveNow(){return _pc||(_pc=passiveModel(0).series[0])}
 /* odhad pasivu patří jen uzávěrkám běžícího kvartálu, které už začaly (x/1 od 1., x/2 od 16. dne) – budoucí uzávěrky ho nedostanou
    a starší kvartály bez sjetiny taky ne (historie zůstává jen z pipeline) */
@@ -2241,7 +2252,8 @@ function nahrCands(){const nm=$("f_name").value,out=[];if(!nm.trim())return out;
       out.push({key:l.id+":"+idx,ref:{lid:l.id,idx},t:(V?.t||"ŽP").split(" / ")[0]+" · "+fmt0(+o.amt||0)+" Kč/měs · sjednáno "+fmtDate((o.zal||l.signedAt||"").slice(0,10))})})});return out}
 /* staré ŽP, jejichž storno už je odečtené v podepsané nové smlouvě – v Obratu a v úkolech „ochranná lhůta“ se znovu nepočítají */
 function nahrSet(){const R=new Set();leads.forEach(l=>{if(!SIGNED(l.stage))return;(l.items||[]).forEach(it=>{if(it.nahr&&it.nahrRef&&it.signed!==false)R.add(it.nahrRef.lid+":"+it.nahrRef.idx)})});return R}
-function allStornos(){const out=[],NR=nahrSet();leads.forEach(l=>{if(!SIGNED(l.stage))return;(l.items||[]).forEach((it,idx)=>{if(it.signed===false||NR.has(l.id+":"+idx))return;const s=stornoCalc(normItem(it),l.signedAt);if(s&&s.pts>0)out.push({d:it.zan,pts:s.pts,name:l.name,l})})});return out}
+function allStornos(){calcCache();return _stoC||(_stoC=allStornosRaw())}
+function allStornosRaw(){const out=[],NR=nahrSet();leads.forEach(l=>{if(!SIGNED(l.stage))return;(l.items||[]).forEach((it,idx)=>{if(it.signed===false||NR.has(l.id+":"+idx))return;const s=stornoCalc(normItem(it),l.signedAt);if(s&&s.pts>0)out.push({d:it.zan,pts:s.pts,name:l.name,l})})});return out}
 function quarterPoints(qk){
   const signed=leads.filter(l=>SIGNED(l.stage)&&l.signedAt&&qOf(l.signedAt)===qk).reduce((s,l)=>s+(+l.points||0),0);
   const manual=+(settings.manual?.[qk])||0;
@@ -2255,7 +2267,8 @@ function monthPoints(ym){
   const storno=allStornos().filter(x=>ymOf(x.d)===ym).reduce((s,x)=>s+x.pts,0);
   return {signed,extra,storno,total:signed+extra-storno};
 }
-function quarterRow(qk){const p=quarterPoints(qk),tot=quarterTotal(qk),ri=quarterRateInfo(qk);return {qk,...p,total:tot,prev:ri.prev,rate:ri.rate,src:ri.src,earned:tot*ri.rate}}
+function quarterRow(qk){calcCache();let r=_qrM.get(qk);if(!r){r=quarterRowRaw(qk);_qrM.set(qk,r)}return {...r}}
+function quarterRowRaw(qk){const p=quarterPoints(qk),tot=quarterTotal(qk),ri=quarterRateInfo(qk);return {qk,...p,total:tot,prev:ri.prev,rate:ri.rate,src:ri.src,earned:tot*ri.rate}}
 
 function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(v!==undefined&&v!==null&&v!==false)e.setAttribute(k,v)}for(const k of kids.flat(3)){if(k==null||k===false)continue;e.append(k.nodeType?k:document.createTextNode(String(k)))}return e}
 const SVG_CHEV='<svg class="chev" width="8" height="13" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -2413,8 +2426,25 @@ function numSliderRow(label,val,min,max,step,fmtFn,on){
 }
 
 /* ================= render ================= */
+/* renderSoon() = překreslení kvůli datům na pozadí (synchronizace, kalendář, úkoly…), ne kvůli kliknutí. Počká, dokud uživatel něco drží,
+   táhne, posouvá stránku nebo má rozepsané pole v záložce – jinak by mu prvek pod prstem zmizel (klepnutí „nic neudělalo“, skok, ztracený text).
+   Víc žádostí najednou = jedno překreslení. Přímé render() po akci uživatele běží hned jako dřív a čekající žádost tím odpadá. */
+const RB={want:false,t0:0,tm:0,last:0,down:false,upAt:0,drag:0,scroll:0,edit:null};
+{const on=(ev,f)=>addEventListener(ev,f,{capture:true,passive:true}),now=()=>Date.now();
+  on("pointerdown",()=>{RB.down=true});on("pointerup",()=>{RB.down=false;RB.upAt=now()});on("pointercancel",()=>{RB.down=false});on("click",()=>{RB.down=false;RB.upAt=0});
+  on("dragstart",()=>{RB.drag=now()});on("dragend",()=>{RB.drag=0});on("drop",()=>{RB.drag=0});on("scroll",()=>{RB.scroll=now()});
+  on("input",e=>{const t=e.target;RB.edit=t&&t.matches&&t.matches("textarea,select,input:not([type=search]):not([type=range]):not([type=checkbox]):not([type=radio])")&&t.closest("section[id^=view_]")?t:null});
+  on("change",()=>{RB.edit=null});on("focusout",()=>{RB.edit=null})}
+function renderWait(){const t=Date.now();
+  if(RB.edit&&RB.edit.isConnected&&document.activeElement===RB.edit&&!document.hidden)return 400;
+  if(t-RB.t0>8000)return 0;   /* pojistka: nikdy nečekat donekonečna */
+  if(RB.down||RB.drag)return 120;if(t-RB.upAt<80)return 80;if(t-RB.scroll<160)return 160;
+  return t-RB.last<60?60:0}   /* série zápisů za sebou (např. úkoly z leadů): první se ukáže hned, zbytek jedním překreslením */
+function renderSoon(){if(!RB.want){RB.want=true;RB.t0=Date.now()}if(!LStore.batching())renderFlush()}
+function renderFlush(){if(!RB.want)return;clearTimeout(RB.tm);const w=renderWait();if(w){RB.tm=setTimeout(renderFlush,w);return}render()}
 function render(){
-  _pc=null;const cq=CURQ(), cur=quarterRow(cq);
+  RB.want=false;clearTimeout(RB.tm);
+  calcReset();const cq=CURQ(), cur=quarterRow(cq);
   /* čip „kvartál · body · Kč“ jen na Pipeline – Obrat a ostatní záložky mají vlastní čísla */
   $("qchip").hidden=view!=="pipe";
   $("qchip").replaceChildren(qLabel(cq)+"  ",el("b",{class:"num"},fmt1(cur.total)+" b"),"  ·  ",el("b",{class:"num"},kc(cur.earned)));
@@ -2437,6 +2467,7 @@ function render(){
   else if(view==="users"){$("bigTitle").textContent="Uživatelé";$("sub").textContent="Kdo appku používá a kalkulačka příjmu";if(typeof renderUsersTab==="function")renderUsersTab()}
   else{$("bigTitle").textContent="Sazebník";$("sub").textContent="Jak se počítají body u tvých produktů";renderPP()}
   try{wgApply(view)}catch(e){console.warn("plocha",e)}
+  RB.last=Date.now();
 }
 /* ---------- plocha jako widgety (každá záložka) ----------
    Bloky záložky (dlaždice, sekce, karty) jde přetáhnout, upravit, odebrat a přidat zpět – jako widgety na iPhonu; dlaždice i jednotlivě.
@@ -4549,7 +4580,12 @@ function ptype(p){return PTYPES[p.type]||PTYPES["Jiné"]}
 function sameSurname(a,b){if(!a||!b||a.length<3||b.length<3)return false;return a===b||a===b+"ovi"||b===a+"ovi"||(a.length>4&&b.length>4&&(a===b+"a"||b===a+"a"))}
 function leadProducts(l){return (l.items||[]).map((raw,idx)=>{const it=normItem(raw);if(it.signed===false)return null;const V=varOf(it);
   return {id:"L"+idx,type:it.p==="Investice"&&it.mode==="mesicne"?"Pravidelná investice":it.p,company:V?.t||"",amt:+it.amt||0,unit:it.p==="Investice"?(it.mode==="mesicne"?"Kč/měs":"Kč"):PROD[it.p]?.unit||"Kč",from:l.signedAt||"",status:it.storno?"ended":"active",to:it.zan||"",src:{lead:l.id,idx}}}).filter(Boolean)}
-function calPeople(){
+/* lidé z kalendáře a seznam klientů se počítají jednou a drží, dokud se nezmění podklady (kalendář, klienti, leady, nastavení);
+   dřív se tisíce událostí rozebíraly znovu při každém překreslení. Čas (minulé × budoucí schůzky) se obnovuje po 20 s. */
+let _cpC=null;
+function calPeople(){let raw="";try{raw=localStorage.getItem(lsKey("cal_cache"))||""}catch(e){}const pf=calCfg().prefix;
+  if(!_cpC||_cpC.h!==calHist||_cpC.raw!==raw||_cpC.pf!==pf)_cpC={h:calHist,raw,pf,v:calPeopleRaw()};return _cpC.v}
+function calPeopleRaw(){
   const evs=[...(calHist||[]),...(lsGet("cal_cache")?.items||[])], seen=new Set(), map=new Map();
   evs.forEach(e=>{if(!e||seen.has(e.id))return;seen.add(e.id);const ev=parseEvent(e);if(!ev||!ev.key)return;
     let p=map.get(ev.key);if(!p){p={key:ev.key,names:{},meets:[]};map.set(ev.key,p)}p.names[ev.name]=(p.names[ev.name]||0)+1;p.meets.push({id:e.id,start:ev.start,title:ev.title,podpis:ev.podpis})});
@@ -4610,7 +4646,11 @@ async function linkSyncAll(){
     for(const l of ls){const ld={};LINK_F.forEach(k=>{if((l[k]||"")!==val[k])ld[k]=val[k]});if(l.clientId!==c.id)ld.clientId=c.id;
       if(Object.keys(ld).length)await db.doc("leads/"+l.id).update(ld)}}}
   finally{_linkBusy=false}}
-function clientEntries(){
+let _ceC=null;
+function clientEntries(){const cp=calPeople(),tk=Math.floor(Date.now()/20000);
+  if(!_ceC||_ceC.l!==leads||_ceC.c!==clients||_ceC.s!==settings||_ceC.p!==cp||_ceC.tk!==tk)_ceC={l:leads,c:clients,s:settings,p:cp,tk,v:clientEntriesRaw()};
+  return _ceC.v.map(e=>({...e}))}   /* kopie – volající si záznamy řadí a upravují */
+function clientEntriesRaw(){
   const hidden=new Set(settings.hiddenClients||[]), out=[];
   clients.filter(c=>c.hidden).forEach(c=>hidden.add(c.calKey||surnameOf(c.name)));
   clients.filter(c=>!c.hidden).forEach(c=>{const l0=c.leadId&&leads.find(x=>x.id===c.leadId),l=(l0&&nameLinkOk(l0.name,c.name)?l0:null)||leadsOfClient(c)[0]||null;out.push({id:"c:"+c.id,rec:c,lead:l,name:c.name||"Bez jména",key:c.calKey||surnameOf(c.name),phone:c.phone||l?.phone||"",products:c.products||[]})});
@@ -4985,7 +5025,7 @@ async function fetchCalHistory(force){
     let items=[],page=null,g=0;
     do{if(page)p.set("pageToken",page);const r=await(await gfetch("https://www.googleapis.com/calendar/v3/calendars/"+encodeURIComponent(cfg.id)+"/events?"+p)).json();
       items=items.concat((r.items||[]).filter(e=>e.start?.dateTime&&e.status!=="cancelled"&&e.extendedProperties?.private?.pipeline!=="tasks").map(e=>({id:e.id,summary:e.summary,start:{dateTime:e.start.dateTime}})));page=r.nextPageToken}while(page&&++g<25);
-    lsSet("cal_hist",{at:Date.now(),id:cfg.id,pf:cfg.prefix,items});calHist=items;if(view==="cli")render();refreshMeetBar();
+    lsSet("cal_hist",{at:Date.now(),id:cfg.id,pf:cfg.prefix,items});calHist=items;if(view==="cli")renderSoon();refreshMeetBar();
   }catch(err){console.warn("hist",err)}finally{histBusy=false}
 }
 
@@ -5000,10 +5040,10 @@ function celebrate(o){
   if(!REDUCED){const W=innerWidth,H=innerHeight;[[.5,.45,0],[.2,.6,250],[.8,.6,450],[.35,.3,700],[.65,.3,900]].slice(0,o.kind==="paid"?2:5).forEach(([a,b,t])=>setTimeout(()=>confetti(W*a,H*b),t))}
   clearTimeout(celebrate._t);celebrate._t=setTimeout(close,o.kind==="paid"?3200:7000);
 }
-function progressSnap(d){const qk=qOf((d||todayStr()).slice(0,7)+"-01");_pc=null;return {qk,q:paidQuarterTotal(qk),cum:cumPts()}}
+function progressSnap(d){const qk=qOf((d||todayStr()).slice(0,7)+"-01");calcReset();return {qk,q:paidQuarterTotal(qk),cum:cumPts()}}
 async function afterStage(before,id,from,to){
   const l=leads.find(x=>x.id===id);if(!l)return;
-  _pc=null;const after={q:paidQuarterTotal(before.qk),cum:cumPts()}, c=career(), lines=[], paidNow=to==="vyplaceno"&&from!=="vyplaceno";
+  calcReset();const after={q:paidQuarterTotal(before.qk),cum:cumPts()}, c=career(), lines=[], paidNow=to==="vyplaceno"&&from!=="vyplaceno";
   if(!paidNow)return;
   let title=null,kicker=null,big=null;
   // statická kariéra – body celkem se zvednou až vyplacením
@@ -6294,20 +6334,22 @@ let sheetEnter=false;
 let sheetSave=null,sheetDirty=false;
 function openSheet(title,nodes,opt){if(sheetEnter)$("edDlg").dataset.enter="close";else delete $("edDlg").dataset.enter;sheetEnter=false;$("edTitle").textContent=title;
   sheetSave=opt&&opt.save||null;sheetDirty=false;$("edDlg").querySelector(".unsv")?.remove();
-  $("edCancel").style.visibility=sheetSave?"visible":"hidden";$("edClose").textContent=sheetSave?(opt.saveLabel||"Uložit"):"Hotovo";$("edBody").replaceChildren(...nodes.flat().filter(Boolean));const d=$("edDlg");d.classList.toggle("wide",!!(opt&&opt.wide));if(!d.open)d.showModal();$("edBody").scrollTop=0}
+  $("edCancel").style.visibility=sheetSave?"visible":"hidden";$("edClose").textContent=sheetSave?(opt.saveLabel||"Uložit"):"Hotovo";$("edBody").replaceChildren(...nodes.flat().filter(Boolean));const d=$("edDlg");d.classList.toggle("wide",!!(opt&&opt.wide));if(!d.open||d.classList.contains("sheet-closing"))d.showModal();$("edBody").scrollTop=0}
 /* animované zavírání <dialog> – funguje pro všechna stávající .close() volání beze změny */
 (function(){
   ["edDlg","dlg","dataDlg"].forEach(id=>{
     const d=document.getElementById(id);if(!d)return;
     const nativeClose=HTMLDialogElement.prototype.close.bind(d);
-    let closing=false;
+    let closing=false,fin=null;   /* fin = okno právě dojíždí; zavoláním se zavře hned */
     d.close=function(...args){
-      if(closing||!d.open){closing=false;return nativeClose(...args)}
+      if(fin)return fin();if(!d.open)return nativeClose(...args);
       closing=true;d.classList.add("sheet-closing");
-      const done=()=>{if(!closing)return;closing=false;d.classList.remove("sheet-closing");nativeClose(...args)};
-      d.addEventListener("animationend",done,{once:true});
-      setTimeout(done,340);
+      const done=()=>{if(fin!==done)return;fin=null;clearTimeout(tm);d.removeEventListener("animationend",end);closing=false;d.classList.remove("sheet-closing");nativeClose(...args)};
+      const end=e=>{if(e.target===d&&!e.pseudoElement)done()},tm=setTimeout(done,340);fin=done;
+      d.addEventListener("animationend",end);
     };
+    /* nové okno otevřené dřív, než staré dojede (např. klient z okna „Dnes“): staré se zavře hned – dřív jeho animace zavřela i to nové */
+    const open0=d.showModal;d.showModal=function(){if(fin)fin();return open0.call(d)};
     d.addEventListener("cancel",e=>{e.preventDefault();if(closing)return;const u=d.querySelector(".unsv");if(u){u.remove();return}tryClose(d)});
     /* klik na pozadí zavře jen zobrazovací okna – detail leadu ani formulář tak nejde omylem zahodit */
     d.addEventListener("click",e=>{if(e.target===d&&id!=="dlg"&&!(id==="edDlg"&&sheetSave))d.close()});
@@ -6472,7 +6514,8 @@ async function moveTo(l,stage){
 const CAL={server:"Google Calendar",tool:"list_events",id:"3ofcp7go7l73e8l10cfj62qlfk@group.calendar.google.com"};
 let calEvents=null, calState="loading", calMsg="";
 const NOISE=new Set(["podpis","online","teams","ing","judr","mgr","bc","mudr","phdr","dps","zp","zfpi","hypo","hypoteka","fyzicky","schuzka","servis","analyza","u","v","ni","na","a","s","se","k","kanclu","doma","zoom","meet","ft","fp","porada","porady","trenink","treninku","skoleni","kurz","akce","ukoly","ukol","meeting","call","obed","vecere","tym","tymu","tymova","tymovka","prezentace","workshop","konference","seminar","mentoring","coaching","onboarding","nabor","pohovor","supervize","kancelar","kancl","osobni","volno","dovolena","narozeniny","vikend","skola","prednaska","zkouska","sraz","vecirek","party","firma","zfp","akademie","vybor","planovani","plan","reporting","report","jednani","callcentrum","telefonovani","volani","obvolavani","nabory","info","infoschuzka","konzultace"]);
-function norm(x){return (x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"")}
+/* výsledek se pamatuje (stejná jména se porovnávají tisíckrát za překreslení) */
+function norm(x){x=x||"";const M=norm.m||(norm.m=new Map());let v=M.get(x);if(v===undefined){v=x.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");if(M.size>20000)M.clear();if(x.length<=60)M.set(x,v)}return v}
 const TITLE_CANON={prof:"Prof.",doc:"Doc.",judr:"JUDr.",mudr:"MUDr.",phdr:"PhDr.",rndr:"RNDr.",paeddr:"PaedDr.",mvdr:"MVDr.",pharmdr:"PharmDr.",thdr:"ThDr.",phmr:"PhMr.",dr:"Dr.",ing:"Ing.",mgr:"Mgr.",bc:"Bc.",ba:"BA",bsc:"BSc.",mba:"MBA",phd:"Ph.D.",csc:"CSc.",dis:"DiS.",llm:"LL.M.",msc:"MSc."};
 const isTitleWord=w=>Object.prototype.hasOwnProperty.call(TITLE_CANON,norm(w));
 function nameWords(name){return (name||"").replace(/\(.*?\)/g," ").replace(/,/g," ").trim().split(/\s+/).filter(Boolean)}
@@ -6579,11 +6622,17 @@ async function addFromCal(name,evs){
   try{await db.collection("leads").add(data);toast(name+" přidán do fáze "+ST(stage).t)}catch(e){toast("Nepodařilo se uložit")}
 }
 function calFootText(){const c=calCfg();return c.prefix?"Schůzky „"+c.prefix+" Jméno Příjmení“ z kalendáře "+c.name+" za posledních 60 dní a nadcházející. Porady a jiné události se ignorují. Změníš v Nastavení → Kalendář a schůzky.":"Z kalendáře se nic nenačítá – v Nastavení → Kalendář a schůzky vyplň začátek názvu schůzek, např. „VK:“."}
-function applyCalItems(items){try{$("calFoot").textContent=calFootText()}catch(e){}if(!calCfg().prefix){calEvents=null;calState="error";calMsg="Nastav začátek názvu schůzek (např. VK:) v Nastavení.";render();return}calEvents=items.map(parseEvent).filter(Boolean);calState="ok";calMsg="";render();scheduleSync();setTimeout(()=>pushSyncReminders().catch(()=>{}),3000)}
-async function refreshCalendar(){
+function applyCalItems(items){try{$("calFoot").textContent=calFootText()}catch(e){}if(!calCfg().prefix){calEvents=null;calState="error";calMsg="Nastav začátek názvu schůzek (např. VK:) v Nastavení.";render();return}calEvents=items.map(parseEvent).filter(Boolean);calState="ok";calMsg="";renderSoon();scheduleSync();setTimeout(()=>pushSyncReminders().catch(()=>{}),3000)}
+/* kalendář se ptá Googlu každých 20 s; když se nic nezměnilo, obrazovka se nepřekresluje (jen jednou za 5 min kvůli „příští / naposledy“) */
+let calSig="",calRefP=null;
+function refreshCalendar(){return calRefP||(calRefP=refreshCalendar0().finally(()=>{calRefP=null}))}
+async function refreshCalendar0(){
   if(!calCfg().prefix){calEvents=null;calState="error";calMsg="Nastav začátek názvu schůzek (např. VK:) v Nastavení.";try{$("calFoot").textContent=calFootText()}catch(e){}render();return}
   if(!GAuth.token()||!navigator.onLine)return;
-  try{const items=await fetchCalendarItems(calCfg().id);lsSet("cal_cache",{at:Date.now(),items});applyCalItems(items)}
+  try{const cfg=JSON.stringify(calCfg()),items=await fetchCalendarItems(calCfg().id);if(cfg!==JSON.stringify(calCfg())){setTimeout(refreshCalendar,0);return}
+    const sig=cfg+JSON.stringify(items);
+    if(sig===calSig&&calEvents&&calState==="ok"&&lsGet("cal_cache")){scheduleSync();setTimeout(()=>pushSyncReminders().catch(()=>{}),3000);if(Date.now()-RB.last>5*60000)renderSoon();return}
+    calSig=sig;lsSet("cal_cache",{at:Date.now(),items});applyCalItems(items)}
   catch(e){console.warn(e);if(!calEvents){calState="error";calMsg=e.code===401?"Přihlášení ke Googlu vypršelo – klepni nahoře na Obnovit.":"Kalendář se nenačetl ("+e.message+").";render()}}
 }
 function startCalendar(){setTimeout(startCalendar0,0)}
@@ -6593,7 +6642,8 @@ function startCalendar0(){
   else{calState="off";calMsg=GAuth.token()?"Načítám kalendář…":"Přihlas se Googlem (ikona obláčku nahoře) a načtu schůzky z kalendáře.";render()}
   setInterval(refreshCalendar,300000);
   /* bleskový sync: při návratu do okna / online a každých 20 s, dokud je okno vidět (kalendář záložky i schůzky) */
-  const fastSync=()=>{if(document.hidden||!GAuth.token()||!navigator.onLine)return;refreshCalendar().catch(()=>{});try{fetchCalTab(false)}catch(e){}};
+  let fastAt=0;const fastSync=()=>{if(document.hidden||!GAuth.token()||!navigator.onLine||Date.now()-fastAt<4000)return;fastAt=Date.now();   /* návrat do okna hlásí víc událostí naráz */
+    refreshCalendar().catch(()=>{});if(view==="cal"||!ctEvents||Date.now()-ctAt>5*60000)fetchCalTab(false,true).catch(()=>{})};
   document.addEventListener("visibilitychange",fastSync);addEventListener("focus",fastSync);addEventListener("online",fastSync);setInterval(fastSync,20000);
   fetchCalHistory();
 }
@@ -6662,16 +6712,23 @@ function ctGridDays(ym){
 function ctShiftYm(ym,n){const[y,mo]=ym.split("-").map(Number);const d=new Date(y,mo-1+n,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")}
 function ctViewDays(){const n=(a,c)=>[...Array(c)].map((_,i)=>addDaysFrom(a,i));
   return ctMode==="day"?[ctSel]:ctMode==="week"?n(ctWeekA,7):ctMode==="free"?n(ctFreeA,CT_FREE_N):ctGridDays(ctViewYm)}
-async function fetchCalTab(force){
-  if(ctBusy){ctAgain=ctAgain||force;return}
+/* quiet = true: obnova na pozadí – nic neukazuje a překreslí jen záložku Kalendář, a jen když se události změnily;
+   quiet = "nav": otevření záložky (setView ji hned po zavolání vykreslí sám) */
+let ctAt=0,ctSig="";
+async function fetchCalTab(force,quiet){
+  /* listování během načítání: nový den / týden se ukáže hned a jeho události se dotáhnou */
+  const busy=()=>{if(quiet!==true)ctAgain=force?"force":ctAgain||"step";if(!quiet)render()};
+  if(ctBusy){busy();return}
   if(!ctViewYm)ctViewYm=ymOf(todayStr());
   if(!ctWeekA)ctWeekA=weekStart(todayStr(),0);
   if(!ctSel)ctSel=todayStr();
   if(!ctFreeA)ctFreeA=todayStr();
-  if(!GAuth.token()||!navigator.onLine){if(!GAuth.token()){ctState="error";ctMsg="Přihlas se Googlem (ikona obláčku nahoře) a načtu vybrané kalendáře.";render()}return}
+  if(!GAuth.token()||!navigator.onLine){if(!GAuth.token()){ctState="error";ctMsg="Přihlas se Googlem (ikona obláčku nahoře) a načtu vybrané kalendáře."}if(!quiet)render();return}
+  const st0=ctState;if(!ctEvents||force)ctState="loading";if(!quiet)render();   /* hned, ne až po odpovědi Googlu */
   const sch=await schoolIds().catch(()=>[]),ids=[...new Set([...ctIds(),...sch])].filter((i,_,a)=>!(dzMe()&&i.toLowerCase()===dzMe()&&a.includes("primary")));
-  if(!ids.length){ctEvents=[];ctState="ok";ctMsg="";render();return}
-  ctBusy=true;if(!ctEvents||force)ctState="loading";render();
+  if(ctBusy){if(quiet!==true)ctAgain=force?"force":ctAgain||"step";return}
+  if(!ids.length){ctEvents=[];ctSig="[]";ctState="ok";ctMsg="";if(view==="cal"&&!(quiet===true&&st0==="ok"))renderSoon();return}
+  ctBusy=true;
   try{
     const t=todayStr(), days=ctViewDays();
     /* stáhneme dost dopředu i dozadu – jak na zobrazenou mřížku (týden nebo měsíc), tak na dlaždice
@@ -6691,12 +6748,13 @@ async function fetchCalTab(force){
           allDay:!e.start?.dateTime, place:(e.location||"").trim(),
           online:/online|teams|zoom|meet/i.test((e.summary||"")+" "+(e.location||"")),
           calId:id,school:sch.includes(id)}));
-      }catch(e){return []}
+      }catch(e){if(e&&(e.code===404||e.code===410))return [];return (ctEvents||[]).filter(x=>x.calId===id)}   /* výpadek jednoho kalendáře nesmí smazat jeho události z obrazovky */
     }));
     ctEvents=results.flat().filter(e=>e.start).map(e=>({...e,kind:ctKind(e)})).filter(e=>e.kind!=="hide").sort((a,b)=>a.start.localeCompare(b.start));
-    ctState="ok";ctMsg="";
+    ctState="ok";ctMsg="";ctAt=Date.now();
   }catch(e){if(!ctEvents){ctState="error";ctMsg=e.code===401?"Přihlášení ke Googlu vypršelo – klepni nahoře na Obnovit.":"Kalendář se nenačetl."}}
-  finally{ctBusy=false;render();if(ctAgain){ctAgain=false;fetchCalTab(true)}}
+  finally{ctBusy=false;const sig=JSON.stringify(ctEvents),same=sig===ctSig&&st0===ctState;ctSig=sig;
+    if(view==="cal"&&!(quiet&&same))renderSoon();if(ctAgain){const f=ctAgain==="force";ctAgain=false;fetchCalTab(f)}}
 }
 function fmtHM(iso){const d=new Date(iso);return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
 function ctMinutesOf(iso){const d=new Date(iso);return d.getHours()*60+d.getMinutes()}
@@ -9129,13 +9187,14 @@ function setView(v){
   if(!viewOk(v)){const g=tabOf(v);v=visibleTabs().includes(g)&&TAB_SUBS[g]?subsOf(g)[0]:visibleTabs()[0]}
   if(v==="money"&&view!=="money")mixSpinPending=true;
   view=v;const g=tabOf(v);if(TAB_SUBS[g])lsSet("sub_"+g,v);
-  TABS.flatMap(([k])=>(TAB_SUBS[k]||[[k]]).map(x=>x[0])).concat(["db","users"]).forEach(k=>{const e=$("view_"+k);if(!e)return;const show=k===v;e.hidden=!show;
-    if(show){e.classList.remove("vIn");void e.offsetWidth;e.classList.add("vIn")}});
+  TABS.flatMap(([k])=>(TAB_SUBS[k]||[[k]]).map(x=>x[0])).concat(["db","users"]).forEach(k=>{const e=$("view_"+k);if(!e)return;const show=k===v,was=!e.hidden;
+    /* animace se po odkrytí spustí sama; vynucené přepočítání rozložení (drahé u velké pipeline) jen při klepnutí na už otevřenou záložku */
+    if(show&&was){e.classList.remove("vIn");void e.offsetWidth}e.hidden=!show;e.classList.toggle("vIn",show)});
   $("tabBar").querySelectorAll("button").forEach(b=>b.setAttribute("aria-selected",String(b.id==="tab_"+g)));
   $("searchBox").hidden=v!=="pipe";$("searchBtn").hidden=v!=="pipe";if(v!=="pipe")$("topBar").classList.remove("searching");try{syncAddBtn()}catch(e){}
   try{renderBottomTabs()}catch(e){}renderSubNav();
   if(v==="cli")fetchCalHistory();
-  if(v==="cal")fetchCalTab();
+  if(v==="cal")fetchCalTab(false,"nav");
   if(v==="pf")pfRefreshAll();
   if(v==="users"&&typeof fetchUsersTab==="function")fetchUsersTab();
   try{localStorage.setItem("pipe_view",v)}catch(e){}
@@ -9144,8 +9203,10 @@ function setView(v){
 /* ---------- přepínání záložek gestem dvěma prsty (trackpad/touch) doleva–doprava ---------- */
 (function(){
   function scrollableX(el){
-    const c=el&&el.closest?el.closest(".board,.mslides,.pfslides"):null;
-    return c&&c.scrollWidth>c.clientWidth+2?c:null;
+    /* cokoli, co jde posouvat do stran (pipeline, slidy, široké tabulky, lišta záložek) – gesto patří jemu, záložka se nepřepne */
+    for(let c=el&&el.nodeType===1?el:null;c&&c!==document.body;c=c.parentElement)
+      if(c.scrollWidth>c.clientWidth+2&&c.clientWidth&&!/^(INPUT|SELECT)$/.test(c.tagName)&&/auto|scroll/.test(getComputedStyle(c).overflowX))return c;
+    return null;
   }
   function go(dir,target){
     if(document.querySelector("dialog[open]")||document.querySelector(".celebr"))return;
@@ -9161,17 +9222,17 @@ function setView(v){
   let accX=0,accY=0,fired=false,endTimer=null,lockIdleTimer=null,lockMaxTimer=null;
   /* gesto, které začalo na boardu stadií (Nový lead → … → Lost), patří boardu celé včetně setrvačnosti;
      záložka se přepne až novým gestem (po krátké pauze) – jinak by dojezd na Lost přeskočil na Obrat */
-  let lastWheel=0,gBoard=false;
+  let lastWheel=0,gBoard=false,wSc=null;
   function unlock(){fired=false;clearTimeout(lockIdleTimer);clearTimeout(lockMaxTimer)}
   window.addEventListener("wheel",e=>{
     const now=Date.now();
     if(now-lastWheel>250){
-      const sc0=scrollableX(e.target);
+      const sc0=wSc=scrollableX(e.target);   /* hledá se jednou na gesto, ne při každém posunu */
       gBoard=!!sc0&&(e.deltaX>0?sc0.scrollLeft<sc0.scrollWidth-sc0.clientWidth-1:sc0.scrollLeft>1);
       accX=0;accY=0;unlock();
     }
     lastWheel=now;
-    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)&&!scrollableX(e.target))e.preventDefault();
+    if(Math.abs(e.deltaX)>Math.abs(e.deltaY)&&!wSc)e.preventDefault();
     if(gBoard)return;
     if(fired){clearTimeout(lockIdleTimer);lockIdleTimer=setTimeout(unlock,120);return}
     clearTimeout(endTimer);endTimer=setTimeout(()=>{accX=0;accY=0},180);
@@ -9231,20 +9292,20 @@ async function updateEurRate(){
   db=LStore.api;
   updateEurRate();
   /* soubory u klientů (docs.js se načítá odděleně a může naběhnout o chvilku později než tahle appka) */
-  {let tries=0;const start=()=>{if(window.Docs){Docs.init({db,newId,toast,gfetch,token:()=>GAuth.token(),demo:DEMO});Docs.onChange(()=>{try{render()}catch(e){}})}else if(tries++<60)setTimeout(start,100)};start()}
-  db.collection("leads").onSnapshot(snap=>{leads=snap.docs.map(d=>({id:d.id,...d.data()}));leadsLoaded=true;try{if(editing&&$("dlg").open&&typeof renderLeadTasks==="function")renderLeadTasks()}catch(e){}if(typeof scheduleLeadTasks==="function")scheduleLeadTasks();linkSyncSoon();render();scheduleSync();scheduleTasks();if(typeof Deals!=="undefined")Deals.tick()});
-  db.collection("clients").onSnapshot(snap=>{clients=snap.docs.map(d=>({id:d.id,...d.data()}));if(!cliLoaded){cliLoaded=true;if(typeof scheduleLeadTasks==="function")scheduleLeadTasks()}linkSyncSoon();stafleOv.clear();if(view==="cli"||view==="duch")render();pfSyncClientsSoon()});
+  {let tries=0;const start=()=>{if(window.Docs){Docs.init({db,newId,toast,gfetch,token:()=>GAuth.token(),demo:DEMO});Docs.onChange(()=>{try{renderSoon()}catch(e){}})}else if(tries++<60)setTimeout(start,100)};start()}
+  db.collection("leads").onSnapshot(snap=>{leads=snap.docs.map(d=>({id:d.id,...d.data()}));leadsLoaded=true;try{if(editing&&$("dlg").open&&typeof renderLeadTasks==="function")renderLeadTasks()}catch(e){}if(typeof scheduleLeadTasks==="function")scheduleLeadTasks();linkSyncSoon();renderSoon();scheduleSync();scheduleTasks();if(typeof Deals!=="undefined")Deals.tick()});
+  db.collection("clients").onSnapshot(snap=>{clients=snap.docs.map(d=>({id:d.id,...d.data()}));if(!cliLoaded){cliLoaded=true;if(typeof scheduleLeadTasks==="function")scheduleLeadTasks()}linkSyncSoon();stafleOv.clear();if(["cli","duch","pipe","fp"].includes(view))renderSoon();pfSyncClientsSoon()});
   db.collection("duchod").onSnapshot(snap=>{duchod=snap.docs.map(d=>({id:d.id,...d.data()}))});
   db.collection("fplan").onSnapshot(snap=>{fplans=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="fp")renderFpTab()});
   db.collection("fincalc").onSnapshot(snap=>{fincalcs=snap.docs.map(d=>({id:d.id,...d.data()}))});
-  db.collection("team").onSnapshot(snap=>{team=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));clLoaded.team=true;clMigrate();if(view==="money"||view==="net")render()});
+  db.collection("team").onSnapshot(snap=>{team=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));clLoaded.team=true;clMigrate();if(["money","net","pipe"].includes(view))renderSoon()});
   db.collection("funds").onSnapshot(snap=>{funds=snap.docs.map(d=>({id:d.id,...d.data()}));pfSyncClientsSoon();if(view==="pf"){renderPf();pfRefreshAll()}else if(DEMO&&!pfRefreshAll._d){pfRefreshAll._d=1;pfRefreshAll()}});
   db.collection("pfmodels").onSnapshot(snap=>{pfModels=snap.docs.map(d=>({id:d.id,...d.data()}));pfSyncClientsSoon();if(view==="pf")renderPf()});
   db.collection("pfinv").onSnapshot(snap=>{pfInv=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="pf")renderPf();pfSyncClientsSoon()});
-  db.collection("recruits").onSnapshot(snap=>{recruits=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="net"||view==="akv")render()});
-  db.collection("akvFirmy").onSnapshot(snap=>{akvFirmy=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="akv")render()});
-  db.collection("akvLidi").onSnapshot(snap=>{akvLidi=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="akv")render()});
-  db.doc("settings/main").onSnapshot(d=>{settings=d.exists?{manual:{},...d.data()}:{manual:{}};clLoaded.settings=true;setTimeout(clMigrate,0);setTimeout(tplMigrate,0);applyAppName();renderTabBar();if(!viewOk(view))setView(visibleTabs()[0]);else render();scheduleTasks()});
+  db.collection("recruits").onSnapshot(snap=>{recruits=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="net"||view==="akv")renderSoon()});
+  db.collection("akvFirmy").onSnapshot(snap=>{akvFirmy=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="akv")renderSoon()});
+  db.collection("akvLidi").onSnapshot(snap=>{akvLidi=snap.docs.map(d=>({id:d.id,...d.data()}));if(view==="akv")renderSoon()});
+  db.doc("settings/main").onSnapshot(d=>{settings=d.exists?{manual:{},...d.data()}:{manual:{}};clLoaded.settings=true;setTimeout(clMigrate,0);setTimeout(tplMigrate,0);applyAppName();renderTabBar();if(!viewOk(view))setView(visibleTabs()[0]);else renderSoon();scheduleTasks()});
   $("todayBtn").onclick=openToday;maybeOpenToday();
   $("cbBtn").onclick=()=>openCallBlock(callBlockIds());
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")maybeOpenToday()});
@@ -9470,7 +9531,7 @@ async function syncTeam(force){
     if(!m.name&&s.name)patch.name=s.name;
     if(Object.keys(patch).length){try{await db.doc("team/"+m.id).update(patch);Object.assign(m,patch)}catch(e){}}
   }
-  if(view==="money"||view==="net")render();
+  if(view==="money"||view==="net")renderSoon();
 }
 function openMemberPipe(m,S){
   const s=S.snap, pend=[], cq=CURQ();
@@ -10034,7 +10095,7 @@ function asStart(){
      dokud se nepřipojí, sdílené obchody se ukazují z místní kopie v pipeline a změny se odešlou hned po připojení (Deals.tick) */
   const kick=()=>{if(AsNet.enabled()&&!AsNet.on)AsNet.start()};
   setTimeout(()=>window.requestIdleCallback?requestIdleCallback(kick,{timeout:2000}):kick(),1500);
-  db.collection("mytasks").onSnapshot(snap=>{myTasks=snap.docs.map(d=>({id:d.id,...d.data()}));tasksLoaded=true;scheduleLeadTasks();if(view==="pipe")render();try{if(editing&&$("dlg").open)renderLeadTasks()}catch(e){}clearTimeout(window._ptT);window._ptT=setTimeout(()=>{try{pushSyncReminders(false,true).catch(()=>{})}catch(e){}},2500)});
+  db.collection("mytasks").onSnapshot(snap=>{myTasks=snap.docs.map(d=>({id:d.id,...d.data()}));tasksLoaded=true;scheduleLeadTasks();if(view==="pipe")renderSoon();try{if(editing&&$("dlg").open)renderLeadTasks()}catch(e){}clearTimeout(window._ptT);window._ptT=setTimeout(()=>{try{pushSyncReminders(false,true).catch(()=>{})}catch(e){}},2500)});
   setInterval(kick,5000);
   $("addTask").onclick=()=>asNewTask();
 }
@@ -10159,7 +10220,7 @@ const Deals=(()=>{
         const sig=JSON.stringify([...M.dr.values()].map(d=>[d.id,d.st,(M.dd.get(d.id)||{}).ut]))+JSON.stringify([...M.do.values()].map(d=>[d.id,d.st,d.stage,d.rName,d.oName]));
         if(sig!==lastSig){lastSig=sig;
           if(typeof $==="function"&&$("dlg")&&$("dlg").open&&typeof editing!=="undefined"&&editing)panel(editing);
-          if(typeof view!=="undefined"&&view==="pipe"&&!document.querySelector("dialog[open]"))render();
+          if(typeof view!=="undefined"&&view==="pipe"&&!document.querySelector("dialog[open]"))renderSoon();
           if(typeof dealAfterChange==="function")dealAfterChange()}
       }catch(e){console.warn("deals",e)}
     },60)}
@@ -10342,7 +10403,7 @@ const dealAskPending=()=>Deals.askPending(false);
 const dealTags=l=>Deals.tags(l);
 
 </script>
-<script src="wallpaper.js?v=7" defer></script>
+<script src="wallpaper.js?v=8" defer></script>
 <script src="sound.js?v=1" defer></script>
 </body>
 </html>
