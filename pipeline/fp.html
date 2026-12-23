@@ -5664,7 +5664,7 @@ function buildFrames(I,R){
     const nKr=PR.filter(x=>x.kr).length;
     h+=`<div class="k" data-k="ptxt" style="position:absolute;left:80px;top:${Math.min(812,rowY(PR.length)+28)}px;width:1440px;font-size:${PR.length<=4?22:19}px">${fin?`<b class="o">${zpRes?`Cash flow po životním pojištění (${kcm(R.cf-zpRes)})`:`Cash flow ${kcm(R.cf)}`} nestačí na plné cíle.</b> <span class="mut">S platbami, které zvládnete, dosáhnete na 100 % oranžových částek.</span>`:over?`<b class="o">Cash flow ${kcm(R.cf)} se po splnění každého cíle přelévá do dalšího.</b> <span class="mut">Dřív splněný cíl uvolní svou platbu a další cíl na ni naváže.</span>`:t&&t.k==="u"?`<b class="o">${kcm(t.a)}</b> z cíle <b>${r.n}</b> se po jeho splnění (za ${letTxt(t.let)}) <b>uvolní zpět do cash flow</b> <span class="mut">· volné cash flow tak poroste na ${kcm(cz+relSum)}</span>`:t&&t.k==="f"?`<b class="o">${kcm(t.a)}</b> z cíle <b>${PR[t.from].n}</b> poteče po jeho splnění (za ${letTxt(t.let)}) do cíle <b>${r.n}</b> <span class="mut">· k vlastním ${kcm(r.pmt)} se přidá → společně <b class="o">${kcm(r.pmt+t.a)}</b>${t.uvol>0.5?`; zbytek ${kcm(t.uvol)} cíl nepotřebuje (míříme na 100 %), uvolní se do cash flow`:""} · cíl splněn na ${r.s} %</span>`:t?`<b class="o">${t.k==="v"?kc(t.a):kcm(t.a)}</b> ${t.dps?"stávající DPS a ponechané produkty – zůstávají a pracují pro rentu"+((R.keepMes||0)+(R.prispVlastni||0)>0?" (jejich vklady "+fmt((R.keepMes||0)+(R.prispVlastni||0))+NB+"Kč/měs jsou v platbě renty)":""):t.k==="v"?"z finančního majetku jako jednorázový vklad":"z cash flow jako pravidelná platba"} → <b>${r.n}</b>${t.k==="p"&&r.bezM>0?` <span class="mut">(z toho ${fmt(r.bezM)}${NB}Kč stávající DPS a ponechané produkty)</span>`:""}${partTxt}`:withIns?`<span class="mut">Volné cash flow po investicích: ${kcm(R.cf-R.pmtCelkem-(R.rez.pmt||0)-(R.keepMes||0)-(R.prispVlastni||0))}.</span>`:`<span class="mut">Finanční majetek ${kc(M0)} a volné cash flow ${kcm(R.cf)} rozdělíme krok za krokem.</span>`}</div>
       <div class="foot">Vstupní poplatky produktů jsou započteny v každém vkladu. Renta: do starobního důchodu celá, potom dorovnání ke státnímu důchodu do ${R.S.doziti} let. Cíle v dnešních cenách.${FL.length?" Platba splněného cíle se přelévá do dalšího cíle.":""}</div>`;
-    out.push({g:G,h,lbl:(withIns?"Plán + pojištění":"Plán")+(fin?": dosažitelné cíle":over?": hotovo":t&&t.k==="f"?": navazující platba":t&&t.k==="u"?": uvolnění platby":step>pre?": krok "+(step-pre):"")});
+    out.push({g:G,h,lbl:(withIns?"Plán + pojištění":"Plán")+(fin?": dosažitelné cíle":over?": hotovo":t&&t.k==="f"?": navazující platba":t&&t.k==="u"?": uvolnění platby":step>pre?": krok "+(step-pre):""),sk:{fin,over,t:t?{k:t.k,a:t.a,dps:t.dps,n:PR[t.i<0?t.from:t.i].n,fromN:t.from!=null?PR[t.from].n:"",pmt:PR[t.i<0?t.from:t.i].pmt}:null}});
   }
   return out};
   F.push(...planFrames(false,"p"));
@@ -6088,9 +6088,10 @@ function buildFrames(I,R){
     for(let step=0;step<=STEPS.length;step++){
       const cur=STEPS[step-1]||[],t=cur.length===1?cur[0]:null,kStep=cur.length>0&&cur[0].keep;
       const base=step?(kStep?lblOne+": beze změny":lblOne+" "+(step-(KP.length?1:0))):title;
-      F.push({g:G,h:mk(step,null),lbl:base});lastDet="";
+      const sk={t:kStep?null:t,keep:kStep?cur:null,n:MV.length,sum:MV.reduce((a,x)=>a+x.castka,0)};
+      F.push({g:G,h:mk(step,null),lbl:base,sk});lastDet="";
       let dl=null;try{dl=step&&t&&!kStep?detailOf(t):null;}catch(e){console.warn("detail produktu",e);dl=null;}   /* chyba v detailu nesmí shodit prezentaci */
-      if(dl)dl.forEach(d=>{opened.add(d.key);F.push({g:G,h:mk(step,d),lbl:base+(d.kind==="poj"?(d.fit?" – FitSport":" – připojištění"):" – detail: "+t.do)})});
+      if(dl)dl.forEach(d=>{opened.add(d.key);F.push({g:G,h:mk(step,d),lbl:base+(d.kind==="poj"?(d.fit?" – FitSport":" – připojištění"):" – detail: "+t.do),sk:Object.assign({det:d},sk)})});
     }
   };
   const ppDps=(R.transakce||[]).some(t=>t.bezpoplatku);   /* PP se převádí do DPS → DPS jako jeden cílový box */
@@ -6154,7 +6155,7 @@ function buildFrames(I,R){
     h+=`<div style="position:absolute;left:145px;top:818px;width:1310px;height:3px;background:#3a3a3a"></div>`+U.map((v,i)=>`<div class="k" data-k="m${i}" style="position:absolute;left:${mx(v.datum)-6}px;top:813px;width:12px;height:12px;border-radius:50%;background:#666"></div>`).join("")+
       `<div class="k" data-k="mpin" style="position:absolute;left:${mx(u.datum)-14}px;top:805px;width:28px;height:28px;border-radius:50%;background:#F37520"></div>
        <div class="k" data-k="myear" style="position:absolute;left:${mx(u.datum)-60}px;top:840px;width:120px;text-align:center;font-weight:900;color:#F37520">${u.datum.getFullYear()}</div>`;
-    F.push({g:"tl",h,lbl:"Osa: "+u.titul});
+    F.push({g:"tl",h,lbl:"Osa: "+u.titul,sk:{u}});
   });
   // vývoj majetku – křivka v čase; „kamera“ odkrývá graf bod po bodu, u cíle majetek viditelně spadne o vybranou částku
   if(R.vyvoj&&R.vyvoj.length>12){
@@ -6188,7 +6189,7 @@ function buildFrames(I,R){
          <div style="font-size:22px;font-weight:900;margin-top:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.titul)}${isCil?` <span style="color:#E07A35;font-size:18px">−${kc(u.cil.kraceno?u.cil.dosazitelne:u.cil.castka)}</span>`:""}</div>
          <div class="mut" style="font-size:15px;margin-top:2px">${u.typ==="start"?"Začínáme – majetek po realokaci":isCil?`Výběr z investic na cíl · zbývá ${kc(Math.round(u.v/1000)*1000)}`:u.typ==="renta"?"Kapitál na rentu je připravený – odsud se renta vyplácí":u.typ==="konecRenty"?`Renta vyplacena až do ${R.S.doziti} let – kapitál je dočerpaný`:u.typ==="refix"?"Splátka beze změny":u.typ==="splaceno"?"Úvěr splacen":""}</div></div>
        <div class="foot">Reálné hodnoty (po inflaci). Hodnota zahrnuje rezervu (mimo kapitál na rentu), investice na cíle, rentu, DPS a ponechané produkty; po výběru na cíl hodnota klesne o vybranou částku.${R.rentaKonec?` Od startu renty se kapitál postupně čerpá (reálný výnos při čerpání ${(R.S.renta_r*100).toFixed(1).replace(".",",")} %).`:""}</div>`;
-      F.push({g:"gr",h,lbl:"Majetek: "+u.titul});
+      F.push({g:"gr",h,lbl:"Majetek: "+u.titul,sk:{u}});
     });
   }
   F.push(...cfFrames(I,R));
@@ -6529,183 +6530,303 @@ function snapLoop(){if(!SNAP.on)return;SNAP.raf=requestAnimationFrame(snapLoop);
 function snapHit(){const b=$("#psn");if(b){b.classList.remove("hit");void b.offsetWidth;b.classList.add("hit")}if($("#pres").classList.contains("on"))go(1)}
 $("#psn").onclick=e=>{e.stopPropagation();snapToggle()};
 /* ================= Skript k prezentaci (tlačítko „Skript“) =================
-   Ke každému slidu: cíl slidu, co říct (s čísly klienta), otázka na souhlas a nejčastější námitka.
-   Jen pro poradce – v režimu Prezentovat se nezobrazuje (klient vidí obrazovku); pro druhý monitor „Otevřít v okně“. */
+   Ke každému slidu: cíl slidu, co říct (s čísly klienta), otázka na souhlas a námitky, které u tohohle klienta nejspíš zazní.
+   Nic se neukládá – skládá se živě z dat plánu, takže platí pro uložené plány i nové a mění se s každou úpravou vstupů.
+   Jen pro poradce – v režimu Prezentovat se nezobrazuje (klient vidí obrazovku); pro druhý monitor „Otevřít v okně“.
+   Zásady: nejdřív slova klienta, díra jako částka měsíčně × roky, poplatky a námitky říct první, jedno doporučení, žádný nátlak ani slib výnosu. */
 var SCR={on:false,win:null};
 try{SCR.on=localStorage.getItem("fp_skript")==="1"}catch(e){}
-function scrData(){const I=inp()||{},K=I.klient||{},P=I.partner||{},jm=(K.jmeno||"").trim(),R0=R||{};
-  const nn=R0.nn&&R0.nn.celkem>0?R0.nn.celkem:0,prij=+R0.prijmy||((+K.zam||0)+(+K.podnik||0)+(P.zapnuto?(+P.zam||0)+(+P.podnik||0):0));
-  let H=null;try{H=hypoOf(I)}catch(e){}
-  const cile=(R0.cile||I.cile||[]).filter(c=>c&&c.nazev).map(c=>c.nazev),renta=R0.renta?(R0.renta.dosazitelneMes||R0.renta.mesicne||0):0;
-  return {I,K,jm,par:!!P.zapnuto,R:R0,nn,prij,H,cile,renta,cf:+R0.cf||0,rez:R0.rez&&R0.rez.vklad||0}}
 const scrNum=v=>fmt(Math.round(+v||0))+NB+"Kč";
-/* jeden záznam: c = cíl slidu, s = co říct (pole vět), q = otázka na souhlas, o = [námitka, odpověď], t = tip */
-function scrFor(i){const f=FR[i];if(!f)return null;const D=scrData(),g=String(f.g||"").replace(/^o\d/,""),lbl=f.lbl||"";
-  const grp=FR.filter((x,j)=>j<=i&&x.g===f.g).length,last=!FR[i+1]||FR[i+1].g!==f.g,vy=D.par?"vy oba":"vy";
-  const cilTxt=D.cile.length?D.cile.slice(0,3).join(", ")+(D.cile.length>3?" a další":""):"vaše cíle";
-  const kat=g.match(/^kat(\d)$/),zp=/^zp\d$/.test(g),soc=/^soc\d$/.test(g);
-  if(g==="t")return {c:"Převzít vedení schůzky. Potvrdit čas, navázat na minulou schůzku, říct, co se bude dít, přiznat provizi a domluvit, že na konci padne rozhodnutí.",
-    s:["Dobrý den, úplně na začátek: <b>těch 30 minut, které jsme si na dnešek domluvili, je to pro vás časově v pořádku?</b> <span class='mut'>(počkej na „ano“)</span>",
+const scrPl=(n,a,b,c)=>n===1?a:n>=2&&n<=4?b:c;
+const scrLet=v=>{const n=Math.max(1,Math.round(+v||0));return n+NB+scrPl(n,"rok","roky","let")};
+const scrTxt=h=>String(h||"").replace(/<style[\s\S]*?<\/style>/g," ").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/\s+/g," ");
+/* tvary podle toho, na koho se mluví: muž / žena / dva / neznámé jméno. l("řekl") → řekl, řekla, řekli, řekl(a) */
+function scrTvar(names){const N=(names||[]).map(x=>String(x||"").trim()).filter(Boolean),pl=N.length>1,p=mParseName(N[0]||""),
+    u=!pl&&(!p.sur||/^(klient|klientka|partner|partnerka)$/i.test(p.sur)),k=pl?2:u?3:p.fem?1:0;
+  return {pl,u,l:m=>m+["","a","i","(a)"][k],a:m=>m+["ý","á","í","ý/á"][k],x:(m,f,p2,n)=>[m,f,p2,n==null?m+"/"+f:n][k]}}
+const scrJm=s=>{const p=mParseName(s);return p.first||p.sur||String(s||"").trim()};
+/* profil klienta (u oddělených financí profil osoby, které slide patří; pojištění a rizika jsou vždy z domácnosti = RH, stejně jako jejich slidy) */
+function scrData(f){const odd=f&&/^o\d/.test(f.g||"")&&RP?RP[+f.g[1]]:null,I=(odd?odd.I:inp())||{},R0=(odd?odd.R:R)||{},RH=R||{},P=(R0.persons||[]).filter(Boolean),
+    raw=odd?[odd.jmeno]:[(I.klient||{}).jmeno].concat((I.partner||{}).zapnuto?[(I.partner||{}).jmeno||"Partner"]:[]),v=scrTvar(raw);
+  let H=null;try{H=hypoOf(I)}catch(e){}
+  const Y0=new Date().getFullYear(),noIns=!!((I.nastaveni||{}).bez_pojisteni),nn=!noIns&&RH.nn&&RH.nn.celkem>0?Math.round(RH.nn.celkem):0;
+  const cile=(R0.cile||[]).filter(c=>c&&c.nazev).map(c=>({n:c.nazev,kc:c.kraceno?c.dosazitelne:c.castka,puv:c.castka,kr:!!c.kraceno,m:c.months,rok:c.datum?new Date(c.datum).getFullYear():Y0+Math.round(c.months/12)}));
+  const rn=R0.renta,renta=rn?Math.round((rn.kraceno?rn.dosazitelneMes:rn.mesicne)||0):0,cf=Math.round(+R0.cf||0),zb=R0.cfZbyva!=null?Math.round(R0.cfZbyva):cf;
+  const st=(R0.struktura||{}).ted||[],stS=st.reduce((a,x)=>a+(+x||0),0),rez=(R0.rez||{}).vklad||0,hot=+st[2]||0;
+  const mot=String(I.motivace||"").replace(/\s+/g," ").trim().replace(/^[„“”"']+|[“”"']+$/g,"").trim();
+  const kratce=(()=>{const m=mot.length<=140?mot:(mot.slice(0,140).match(/^.*[.!?](?=\s|$)/)||[""])[0];return m?`„${esc(m)}“`:""})();
+  const kat=noIns?[]:(RH.katastrofy||[]).filter((k,j)=>!odd||j===+f.g[1]).map(k=>{const iv=k.invAll&&k.invAll[2],gap=iv?Math.max(0,Math.round(k.cil-iv.prijem)):0;return {k,jm:scrJm(k.osoba.jmeno),v:scrTvar([k.osoba.jmeno]),stat:iv?Math.round(iv.prijem):0,duch:iv?Math.round(iv.duch):0,pas:iv?Math.max(0,Math.round(iv.prijem-iv.duch)):0,gap,roky:Math.max(1,Math.round(k.roky||0))}});
+  const top=kat.slice().sort((a,b)=>b.gap-a.gap)[0]||null,pop=R0.poplatky||[];
+  return {I,R:R0,P,odd,v,H,noIns,nn,cile,renta,rentaKr:!!(rn&&rn.kraceno),rentaChce:rn?Math.round(rn.mesicne||0):0,rentaRok:rn&&rn.start?new Date(rn.start).getFullYear():0,cf,zb,tot:Math.max(0,cf-zb),
+    prij:+R0.prijmy||0,rez,hot,stS,hotPct:stS>0?Math.round(hot/stS*100):0,volna:Math.max(0,hot-rez),mot,kratce,kat,top,
+    deti:(R0.deti||[]).length,splatky:(R0.uvery||[]).reduce((a,u)=>a+(+u.splatka||0),0),dluh:+R0.zavazky||0,
+    stavZP:!noIns&&((((RH.poj||[]).find(x=>x.k==="zivotni")||{}).stav||0)>0||(RH.maj||[]).some(a=>/Životní pojištění/.test(a.typ||""))),
+    feeJ:pop.reduce((a,x)=>a+(+x.vstupJ||0),0),feeM:pop.reduce((a,x)=>a+(+x.vstupM||0),0),
+    inv:(R0.pozice||[]).some(p=>p.jednor>0||p.mesicne>0),sam:!odd&&P.length===1&&!!R0.maPartnera}}
+/* cíle jednou větou: „Auto“ (2030), „Studium dětí“ (2038) a renta 40 000 Kč měsíčně (2055) */
+function scrCile(D,chce){const max=3,rn=chce?D.rentaChce:D.renta,a=D.cile.slice(0,max).map(c=>`„${esc(c.n)}“ (${c.rok})`);if(D.cile.length>max)a.push("další cíle");
+  if(rn)a.push(`renta ${scrNum(rn)} měsíčně${D.rentaRok?` (${D.rentaRok})`:""}`);return vyjmenuj(a)}
+const scrVelke=t=>t.charAt(0).toUpperCase()+t.slice(1);
+/* námitky, které podle dat tohohle klienta nejspíš zazní: [námitka, odpověď, u kterého slidu] */
+function scrNamitky(D){const v=D.v,N=[];
+  if(D.sam)N.push(["„Musím to probrat doma.“","„To je správně. Co bude doma zajímat nejvíc? Sedneme si na dvacet minut ve třech?“ Rovnou navrhni den a hodinu. Na jednom z páru rozhodnutí nevynucuj.","z"]);
+  if(D.stavZP&&D.nn)N.push(["„Pojistku už mám.“","„Dobře, že ji máte. Pojďme ji dát vedle návrhu řádek po řádku. Kde je lepší ta vaše, řeknu vám to. A starou ukončíme až ve chvíli, kdy pojišťovna přijme novou.“","zp"]);
+  if(D.nn&&!D.stavZP)N.push(["„Mně se nic nestane.“","„Nejspíš ne. Dítě v autě taky nepoutáte proto, že čekáte nehodu. Neptám se, jestli se to stane, ale z čeho byste žili, kdyby ano.“","inv"]);
+  if(D.tot>0&&(D.zb<3000||D.tot>=D.cf*.7))N.push(["„Je to moc peněz.“","„Kolik by to bylo, aby se vám s tím žilo dobře?“ Počkej na číslo. Pak nabídni menší start: ochrana zůstane celá, posunou se termíny cílů a částku budete postupně zvyšovat.","p2"]);
+  if(D.inv&&D.hotPct>=60&&D.stS>=100000)N.push(["„Počkám, až trhy klesnou.“","„Rozumím, nikdo nechce koupit nahoře. Co by se muselo stát, abyste "+v.x("řekl","řekla","řekli")+", že je ta správná chvíle?“ Pak: „Proto máte rezervu stranou a do akcií jdou jen peníze, které roky nebudete potřebovat.“","st"]);
+  if(D.H&&!D.odd)N.push(["„Hypotéku si "+v.x("vyřídím sám","vyřídím sama","vyřídíme sami")+" v bance.“","„Klidně můžete. Banka vám spočítá svou splátku. Já k ní dopočítám, co udělá s rezervou a důchodem. Chcete ty nabídky dát vedle sebe?“","hy"]);
+  else if(D.dluh>0&&D.nn)N.push(["„Nejdřív splatím dluhy.“",`„To je rozumné. Kdo by je splácel, kdybyste rok ${v.l("nemohl")} pracovat?“`,"inv"]);
+  return N}
+const scrObj=(D,...w)=>scrNamitky(D).filter(x=>w.includes(x[2])).map(x=>[x[0],x[1]]);
+/* jeden záznam: c = cíl slidu, w = na koho mluvit, b = příprava před schůzkou, s = co říct (pole vět), q = otázka na souhlas, o = [[námitka, odpověď], …], t = tip */
+function scrFor(i){const f=FR[i];if(!f)return null;const D=scrData(f),v=D.v,g=String(f.g||"").replace(/^o\d/,""),lbl=String(f.lbl||"").replace(D.odd?/^[^:]*:\s*/:/^$/,""),sk=f.sk||{};
+  const grp=FR.filter((x,j)=>j<=i&&x.g===f.g).length,last=!FR[i+1]||FR[i+1].g!==f.g,N=scrNum,M=x=>scrNum(x)+" měsíčně",RR=D.R;
+  const x=scrSlide({f,i,D,v,g,lbl,sk,grp,last,N,M,RR});
+  if(x&&D.odd&&grp===1&&!x.w)x.w=esc(D.odd.jmeno);
+  return x}
+function scrSlide({f,i,D,v,g,lbl,sk,grp,last,N,M,RR}){
+  const mut=t=>`<span class="mut">(${t})</span>`,S=RR.S||{},pc=x=>(Math.round(x*1000)/10).toLocaleString("cs-CZ")+NB+"%";
+  const kat=g.match(/^kat(\d)$/),zp=g.match(/^zp(\d)$/),soc=g.match(/^socs?(\d)$/);
+  /* ---------- úvod ---------- */
+  if(g==="t"){const osl=D.P.map(p=>mSalut((p.titul?p.titul+" ":"")+p.jmeno)).filter(x=>x&&!v.u),nam=scrNamitky(D).slice(0,3),live=FR.filter(x=>!x.skip).length,parts=RP?RP.map(o=>scrData({g:"o"+RP.indexOf(o)+"p"})):[D];
+    const sum=k=>parts.reduce((a,x)=>a+x[k],0),dira=D.top&&D.top.gap>0?`díra při invaliditě <b>${M(D.top.gap)}</b>${D.kat.length>1?` (${esc(D.top.jm)})`:""}`:"";
+    return {c:"Převzít vedení schůzky. Potvrdit čas, navázat na minulou schůzku, přiznat provizi a domluvit, že na konci padne rozhodnutí.",
+    b:[`<b>Čísla zpaměti:</b> volné cash flow <b>${N(sum("cf"))}</b>, do plánu půjde <b>${M(sum("tot"))}</b>${dira?", "+dira:""}.`,
+       D.mot?"":"<b>Chybí věta klienta</b> z první schůzky (Motivace a hodnoty). Doplň ji, stojí na ní začátek i závěr.",
+       D.kat.some(x=>!(x.duch>0))?`<b>Chybí invalidní důchod z IOLDP</b> (${esc(vyjmenuj(D.kat.filter(x=>!(x.duch>0)).map(x=>x.jm)))}). Díra při invaliditě teď vychází větší, než je.`:"",
+       D.nn&&RR.pojNove>0&&Math.abs(RR.pojNove-D.nn)>1?`<b>Pojistné nesedí:</b> v plánu je ručně ${N(RR.pojNove)}, modelace vychází ${N(D.nn)}. Srovnej to, klient by viděl dvě ceny.`:"",
+       D.sam?"<b>Partner není v plánu.</b> Zjisti předem, jestli o tom rozhoduje i někdo doma, a pozvi ho.":"",
+       D.stavZP&&D.nn?"<b>Stávající pojistku měj přečtenou</b> a věz, v čem je lepší než návrh.":"",
+       nam.length?`<b>Nejspíš zazní:</b> ${nam.map(x=>x[0]).join(" ")} Odpovědi máš u slidů, kterých se týkají.`:""].filter(Boolean),
+    s:[`Dobrý den${osl.length?", "+esc(vyjmenuj(osl)):""}, úplně na začátek: <b>těch 30 minut, které jsme si na dnešek domluvili, je to pro vás časově v pořádku?</b> ${mut("počkej na „ano“")}`,
        "Minule jsem se vás hodně vyptával na vaše cíle a současnou situaci. Od té doby mám všechny vstupy, které jsem potřeboval, a dnes se dostáváme k vašemu finančnímu plánu.",
        "<b>Ukážu vám tři věci: kam se s penězi, které už máte, reálně dostanete, co se s plánem stane, když něco nevyjde, a jaký je první krok.</b> Kdykoli mě zastavte, je to váš plán, ne můj.",
        "Jsem poradce ZFP a za produkty, které spolu sjednáme, mám provizi. Proto uvidíte každé číslo i každý poplatek. A kde nic nepotřebujete, řeknu vám to na rovinu.",
-       "Na konci vás poprosím o rozhodnutí: ano, ne, nebo „tohle bych změnil“. Každá z těch odpovědí je v pořádku."],
-    q:"Platí?",t:"Počkej na „ano“. Tímhle si klient sám odsouhlasí, že na konci padne rozhodnutí. Pak už „musím si to rozmyslet“ zní jako porušení dohody. Přechod na další slide: „Začneme tím, co jste mi řekl(a) minule.“"};
-  if(g==="pv")return {c:"Nechat klienta vybrat rozsah ochrany. Neříkat za něj – říct, co doporučuješ a proč, a nechat ho kliknout.",
-    s:["Teď už víte, jak pojistka při invaliditě funguje. Je na vás, jak velkou ji chcete. Máte dvě možnosti.","<b>Minimální</b> pokryje vaše běžné výdaje. <b>Doporučená</b> udrží i finanční plán – investice na cíle se při invaliditě nezastaví.","Oranžově vidíte, čím se varianty liší – hlavně pojistnými částkami na invaliditu.","Já doporučuju tu vpravo, ale rozhodnutí je vaše. Klikněte na tu, která vám sedí."],
-    q:"Která je vám bližší?",o:["„Dám tu levnější.“ → V pořádku. Jen ať je jasné, že při invaliditě se cíle z plánu zastaví. Kdykoli se dá navýšit."],t:"Po otázce mlč, dokud nevybere. Kdo si vybere sám, ten si za volbou stojí."};
-  if(g==="pfs"){const u=R&&R.nn&&R.nnFit?Math.round(R.nn.celkem-R.nnFit.celkem):0;
-    return {c:"FitSport / sleva za zdraví: zjistit, jestli na slevu má nárok, a nechat ho vybrat.",
-    s:["Ještě jedna věc: pojišťovna dává slevu těm, kdo sportují a žijí zdravě."+(u>0?` <b>Ušetříte ${fmt(u)} Kč měsíčně.</b>`:""),"Krytí je v obou případech stejné, liší se jen cena."],
-    q:"Sportujete pravidelně?",t:"Neslibuj slevu, na kterou nemá nárok. Když si není jistý, vyber bez slevy – sleva se dá doplnit později."}}
-  if(g==="au"){const C0="Přesunout pozornost od majetku k příjmu. Klient si sám uvědomí, že pojišťuje auto, ale ne to, z čeho ho platí.";
-    return [{c:C0,s:["Tady se na chvilku zastavím u něčeho, co zná každý: u auta. <span class='mut'>(animace běží sama – nech ji doběhnout a mlč až do ohně)</span>"],q:"",t:"Ticho během animace je silnější než komentář."},
+       "Na konci vás poprosím o rozhodnutí: ano, ne, nebo „tohle bych změnil“. Každá z těch odpovědí je v pořádku. Kdybyste "+v.l("potřeboval")+" čas, domluvíme si přesný den a co do něj zjistíte."],
+    q:"Platí?",t:`Bez tohohle „ano“ nezačínej, na konci na něj navážeš.${live>45?` Prezentace má teď ${live} slidů, to se do 30 minut nevejde. Co klient nepotřebuje vidět, předem vypni přepínačem „Vynechat slide“, nebo si řekni o delší čas.`:""}`}}
+  if(g==="h")return {c:"Ukotvit plán ve slovech klienta. Lidé věří tomu, co sami řekli.",
+    s:[`Na první schůzce jsem se ptal, co pro vás peníze znamenají. Tohle jste mi ${v.l("řekl")}:`,
+       D.mot?`<i>„${esc(D.mot)}“</i> ${mut("přečti doslova a pomalu, pak pauza")}`:mut("větu klienta v plánu nemáš – zeptej se teď: „Co je pro vás na penězích důležité?“ a zapiš ji doslova"),
+       "Platí to pořád? "+mut("mlč"),"<b>Dneska se nebavíme o produktech. Bavíme se o tom, jak se z tohohle stane skutečnost.</b>"],
+    q:D.mot?"Co z toho je pro vás teď nejdůležitější? A proč zrovna to?":"A proč je to pro vás důležité?",
+    t:"Odpověď si zapiš jeho slovy. Vrátíš se k ní u ceny a u rozhodnutí. Neparafrázuj: „finanční nezávislost“ je tvoje věta, ne jeho."};
+  /* ---------- alokace ---------- */
+  if(g==="a"||g==="ar"){const m=lbl.match(/za (\d+) let|cíl (\d+) let/),n=m?+(m[1]||m[2]):null,ak=(scrTxt(f.h).match(/Akcie (\d+) %/)||[])[1],akT=ak!=null?` Akcie tady tvoří ${ak}${NB}%.`:"";
+    const near=D.cile.filter(c=>c.m>=24&&c.m<=120).sort((a,b)=>Math.abs(a.m-60)-Math.abs(b.m-60))[0];
+    if(g==="ar")return n?{c:"Renta za desítky let: čas dovolí růst.",s:[`${D.renta?`Vy chcete rentu${D.rentaRok?` od roku ${D.rentaRok}`:" až za roky"}.`:"Kdo začne rentu čerpat až za třicet let, má jiný výchozí bod."}${akT} <b>Peníze mají čas přečkat i špatné roky.</b> Jak se bude renta blížit, riziko budeme snižovat.`],q:"",t:"Jedna věta a dál. Neříkej, že akcie „vydělají“. Říkej, že s nimi plán počítá."}
+      :{c:"Renta, která se čerpá hned: mix, ne jen účet.",s:["Kdo rentu bere už dnes, nepotřebuje všechny peníze najednou. <b>Část vyplácí teď, zbytek musí vydržet ještě roky.</b> Proto je to mix."+akT],q:"",t:"Dvě věty stačí. Je to jen srovnání s dalším klikem."};
+    if(n==null)return {c:"Jeden jednoduchý princip: rozhoduje čas, ne nejlepší fond.",
+      s:["Většina lidí se ptá, který fond je nejlepší. <b>Důležitější otázka je: kdy ty peníze budete potřebovat?</b>",
+         `U vás to vypadá takhle: rezerva hned${near?`, „${esc(near.n)}“ v roce ${near.rok}`:""}${D.renta&&D.rentaRok?`, renta od roku ${D.rentaRok}`:""}. Každé z těch peněz patří jinam.`],
+      q:"Dává vám smysl, že rezerva a renta nemůžou být ve stejném koši?",o:[["„Akcie jsou riskantní.“","„Na rok ano, proto tam vaši rezervu nedáváme. Na dvacet let je riziko i nechat všechno na účtu, protože ceny rostou. Kolik let ty peníze nebudete potřebovat?“"]],t:"Nečti tabulku po řádcích."};
+    if(n===0)return {c:"Rezerva patří do hotovosti.",s:[`Peníze, které můžete potřebovat zítra, nesmí kolísat. ${D.rez?`<b>Proto vašich ${N(D.rez)} rezervy zůstává v hotovosti.</b>`:"<b>Proto je rezerva vždycky v hotovosti.</b>"} Rezerva není investice. Je to to, co vám dovolí investovat v klidu.`],q:"",t:"Jedna věta a klik."};
+    if(n<=10)return {c:"Cíl za pár let: hlavně jistota, že peníze budou.",s:[near?`„${esc(near.n)}“ chcete v roce ${near.rok}. <b>Tam nejde o nejvyšší výnos, ale o to, aby peníze v tu chvíli byly.</b>${akT}`:`Cíl za pár let nesmí stát na tom, jestli se zrovna daří trhu.${akT} <b>Důležitější než výnos je, aby peníze v tu chvíli byly.</b>`],q:"",t:"Mluv o cíli, ne o procentech."};
+    return {c:"Dlouhý cíl unese kolísání.",s:[`${D.renta&&D.rentaRok?`Na rentu máte ${scrLet(D.rentaRok-new Date().getFullYear())}. `:"Když máte desítky let, "}${D.renta&&D.rentaRok?"Za tu dobu trh párkrát spadne a plán s tím počítá.":"trh za tu dobu párkrát spadne a plán s tím počítá."}${akT}`],q:"Rozumíme si v tom, proč každý cíl potřebuje něco jiného?",t:"Pokles přiznej sám. Až přijde, nebude to překvapení."}}
+  /* ---------- hypotéka ---------- */
+  if(g==="hy"){const po=/Výdaje po koupi nemovitosti/.test(f.h||""),varianta=/ – /.test(lbl),H=!varianta||/✓/.test(lbl)?D.H:null;
+    if(!po)return {c:"Začít tím největším, co klienta čeká: bydlením.",
+      s:[varianta?`Tohle je varianta <b>${esc(lbl.split(" – ").slice(1).join(" – ").replace("✓","").trim())}</b>.${/✓/.test(lbl)?" Tu vám doporučuju.":" Ukazuju ji pro srovnání."}`:"Začneme tím největším, co vás čeká, a to je bydlení. Ovlivní všechno ostatní.",
+         H?`Nemovitost za <b>${N(H.cena)}</b>, úvěr ${N(H.uver)}, splátka <b>${M(H.pmt)}</b>${H.own>0?`, vlastní zdroje ${N(H.own)}`:""}.`:mut("cenu, úvěr a splátku přečti ze slidu"),
+         H&&H.bank&&H.bank.name?`Z bank, které mám v porovnání, dnes vychází nejlépe ${esc(H.bank.name)} s ${String(H.sazba).replace(".",",")}${NB}%.`:"","<b>Nejdřív se podívejme, jak vypadají vaše výdaje dnes.</b>"].filter(Boolean),
+      q:"Co se vám změní, až tam budete bydlet?",t:"Nech klienta mluvit o domově. Co řekne, použij u další otázky na splátku."};
+    return {c:"Ukázat, co splátka udělá s rozpočtem, a odsouhlasit ji jako pevný bod plánu.",
+      s:[`Takhle budou vaše výdaje vypadat po koupi.${H?` Měsíčně se změní o <b>${sgn(H.delta)}</b>.`:""}`,
+         RR.hypoKO?`<b class="red">Na rovinu: takhle se to do rozpočtu nevejde, chybí ${M(RR.hypoKO.chybi)}.</b> Aby to vyšlo, musela by splátka být do ${N(RR.hypoKO.maxPmt)}, tedy nemovitost zhruba do ${N(RR.hypoKO.cenaMax)}. Raději to slyšte ode mě teď než od banky.`
+           :D.cf>=5000?`<b>I se splátkou vám zbývá ${M(D.cf)}</b> na ochranu a cíle.`
+           :`<b>Vejde se to, ale rozpočet bude napjatý: po koupi zbývá ${M(D.cf)}.</b> O to důležitější je rezerva a jistý příjem.`],
+      q:RR.hypoKO?"Co je pro vás přijatelnější: levnější nemovitost, víc vlastních peněz, nebo počkat?":"Je pro vás tahle splátka v pohodě i ve chvíli, kdy přijde horší měsíc?",
+      o:scrObj(D,"hy"),t:"Když splátka klienta děsí, zastav se tady, ne až u podpisu."}}
+  /* ---------- plán ---------- */
+  if(g==="p"||g==="p2"){const st=sk.t;
+    if(g==="p2"&&grp===1&&!last)return {c:"Vrátit se k plánu a přidat k němu ochranu.",s:[`Vracíme se k vašemu plánu. ${D.cile.length||D.renta?`Pořád je v něm ${scrCile(D)}.`:""}`,"<b>Teď k tomu přidám ochranu, ať to celé nestojí jen na výplatě.</b>"],q:"",t:"Nevysvětluj plán znovu. Klient ho zná."};
+    if(g==="p2"&&last)return {c:"Jedno „ano“ na celkovou měsíční částku, dřív než přijdou produkty.",
+      s:D.zb<0?[`<b class="red">Na rovinu: tohle se dnes do rozpočtu nevejde, chybí ${M(-D.zb)}.</b>`,"Než cokoli podepíšeme, musíme najít, co snížit. Ochranu příjmu bych škrtal jako poslední."]
+        :[`Do plánu jde dohromady <b>${M(D.tot)}</b>${RR.pojNove>0?`, z toho ochrana ${N(RR.pojNove)}`:""}. <b>${D.zb>=1000?`Po všech výdajích vám pořád zůstává ${M(D.zb)}.`:"Vychází to přesně, bez rezervy v rozpočtu."}</b> ${mut("pauza")}`,
+          `Moje doporučení je tahle částka${D.cile.some(c=>c.kr)||D.rentaKr?". Všechno na sto procent z ní nevyjde, ukázal jsem vám, kam reálně dosáhnete":D.cile.length?`, protože s ní „${esc(D.cile[0].n)}“ vychází v roce ${D.cile[0].rok}`:""}. Rozhodnutí je vaše.`],
+      q:D.zb<0?"Co z výdajů nebo cílů je pro vás nejsnazší upravit?":"Když se podíváte na celkovou částku, je to pro vás únosné?",o:scrObj(D,"p2"),
+      t:"Po otázce mlč. Klient počítá, neodmítá. Když řekne „moc“, ptej se na částku, neobhajuj tu svoji."+(D.zb>=0&&D.zb<1000?" <b>Rozpočet je na doraz. Navrhni menší start radši sám, jinak hrozí, že klient za pár měsíců přestane platit.</b>":"")};
+    if(sk.fin)return {c:"Říct pravdu první: na všechno to dnes nestačí.",
+      s:[`Tohle je poctivé číslo. ${D.rentaKr&&RR.renta?`${v.l("Chtěl")} jste rentu ${N(RR.renta.mesicne)}, s tím, co máte, ${D.renta>0?`vychází <b>${M(D.renta)}</b>`:"<b>na ni zatím nezbývá</b>"}. `:""}${D.cile.filter(c=>c.kr).slice(0,2).map(c=>`„${esc(c.n)}“: místo ${N(c.puv)} ${c.kc>0?`vychází <b>${N(c.kc)}</b>`:"<b>zatím nezbývá nic</b>"}. `).join("")}`,
+         "Máme tři páky: dávat víc měsíčně, posunout termín, nebo chtít o něco míň."],
+      q:"Která z nich je pro vás nejpřijatelnější?",t:"Neomlouvej se a neutěšuj. Díru si klient pamatuje jako důkaz, že mu nemaluješ vzdušné zámky."};
+    if(g==="p"&&grp===1&&!st)return {c:"Potvrdit číslo, na kterém celý plán stojí.",
+      s:[`Tohle je mapa. Pracujeme se dvěma čísly: majetek <b>${N(RR.majCelkem)}</b> a volných <b>${M(D.cf)}</b>. Nic víc.`,
+         D.cf<=0?`<b class="red">Příjmy dnes nestačí na výdaje.</b> Než začneme cokoli odkládat, musíme najít, kde se peníze ztrácí.`:"Nejdřív dostanou práci peníze, které už máte. Teprve potom sáhneme na měsíční rozpočet.",
+         D.cile.length||D.rentaChce?`Chcete toho dosáhnout: ${scrCile(D,true)}. <b>Teď uvidíte, z čeho to zaplatíme.</b>`:"<b>V plánu zatím nemáte žádný cíl.</b> Pojďme si ho teď pojmenovat."],
+      q:D.cf>0?`Opravdu vám těch ${N(D.cf)} každý měsíc zůstane?`:D.cile.length?"Kde podle vás ty peníze mizí?":"Kdybychom se sešli za tři roky, co se musí stát, abyste "+v.l("řekl")+", že to bylo dobré rozhodnutí?",t:"Když číslo nesedí, oprav vstup hned na místě. Plán na špatném cash flow se rozpadne u podpisu."};
+    if(!st)return {c:"Klient vidí celý plán. Nech ho to vychutnat.",s:["<b>Tohle je celý váš plán.</b> Každá koruna má svou práci. A když ji splní, jde pracovat dál.",mut("pauza")],q:"Takhle by to mělo vypadat?",t:"Nech ho mluvit. Co pojmenuje jako nejdůležitější, si zapiš."};
+    const nm=st.n,je=/^Rezerva$/.test(nm),ren=/^Renta$/.test(nm),kon=last&&g==="p"?`<b>Tohle je celý plán.</b> Po všech platbách vám zbývá ${M(D.zb)}${RR.pojNove>0?` a je v tom už i ${N(RR.pojNove)} na ochranu, ke které se dostaneme`:""}.`:"";
+    const s=st.k==="u"?[`Cíl „${nm}“ je splněný, a tak se vám každý měsíc vrací <b>${N(st.a)}</b> do rozpočtu.`]
+      :st.k==="f"?[`Cíl „${st.fromN}“ je splněný. <b>${M(st.a)}, které šly sem, teď potečou do cíle „${nm}“.</b> Nepřidáváte nic navíc.`]
+      :st.k==="v"?[je?`Krok jedna je rezerva. <b>${N(st.a)}, dostupná hned.</b> ${RR.vydCelkem>0?`To je zhruba ${(m=>m+" "+scrPl(m,"měsíc","měsíce","měsíců"))(Math.max(1,Math.round(st.a/RR.vydCelkem)))} vašich výdajů.`:""} Díky ní nebudete muset sahat na investice ve špatnou chvíli.`
+          :`Na ${ren?"rentu":`„${nm}“`} jde z peněz, které už máte, <b>${N(st.a)}</b>${st.dps?" (vaše penzijko)":""}.${st.pmt>0.5?" Zbytek doplní měsíční platba.":" Víc to nepotřebuje."}`]
+      :[ren?`Na rentu půjde <b>${M(st.a)}</b>.${D.renta&&!D.rentaKr?` Míříme na ${M(D.renta)}${D.rentaRok?` od roku ${D.rentaRok}`:""}. Je to výpočet na předpokladech, ne slib, a každý rok ho přepočítáme.`:""}`
+          :je?`Rezervu doplníme po <b>${N(st.a)}</b> měsíčně.`:`Na „${nm}“ půjde <b>${M(st.a)}</b>${(c=>c&&!c.kr?` a v roce ${c.rok} na to budete mít ${N(c.kc)}`:"")(D.cile.find(c=>esc(c.n)===nm))}.`];
+    if(kon)s.push(kon);
+    return {c:kon?"Dokončit plán a nechat klienta říct „takhle to chceme“.":"Jeden klik, jedna věta.",s,q:kon?"Takhle by to mělo vypadat?":ren||grp===2?"Sedí?":"",
+      t:kon?(D.noIns?"Nech klienta mluvit. Co pojmenuje, si zapiš.":"Až klient odpoví, naváž: „Celý plán stojí na jednom předpokladu: že budete dál vydělávat.“ A klikni."):"Mluv o tom, co si za to klient pořídí, ne o tabulce."}}
+  /* ---------- auto vs. příjem (čísla = statistiky na slidu) ---------- */
+  if(g==="au"){const C0="Přesunout pozornost od majetku k příjmu. Klient si sám uvědomí, že pojišťuje auto, ale ne to, z čeho ho platí.",ml=D.P.map(p=>p.vek).filter(x=>x>0),vek=ml.length?Math.round(Math.max(...ml)):0;
+    return [{c:C0,s:["Tady se na chvilku zastavím u něčeho, co zná každý: u auta. <span class='mut'>(animace běží sama – nech ji doběhnout a mlč až do ohně)</span>"],q:"",t:"Během animace nemluv."},
      {c:C0,s:["Havarijní pojištění má zhruba třetina aut, hlavně ta nová. Kdo má auto, které za něco stojí, pojistí si ho bez řečí, protože ví, že může skončit na totálku.","Každé jedenácté ojeté auto v inzerci už nějakou totální škodu má za sebou."],q:"",t:"Čísla jsou veřejné statistiky (zdroje dole), ne tvoje doporučení – tak to i říkej."},
      {c:C0,s:["A co se stane, když to přijde? <span class='mut'>(karta se otočí)</span>","Když auto skončí jako totálka, škoda je celá jeho cena. Průměrná ojetina dnes stojí kolem 300 tisíc.","Havarijko z toho zaplatí skoro všechno. Majitel dá jen spoluúčast, obvykle pět až deset procent, a vrak si může prodat."],q:"",t:"Krátce, bez komentáře. Tohle je jen kontrast k tomu, co přijde u příjmu."},
      {c:C0,s:["A teď to samé u člověka. Stačí jeden infarkt nebo vážný úraz. <span class='mut'>(klikni, nech animaci doběhnout)</span>","Z toho, kdo celý život vydělával, je najednou člověk, který pracovat nemůže."],q:"",t:"Nezlehčuj to a nedramatizuj. Řekni to věcně a nech obraz mluvit."},
      {c:C0,s:["Rizikovou životní pojistku má v Česku uzavřenou jen zhruba třetina lidí, 35 procent. Spousta dalších má investiční životko, kde velká část platby jde do investice a na krytí příjmu zbývá málo.","Invalidní důchod přitom pobírá každý sedmnáctý člověk v produktivním věku, to je přes 419 tisíc lidí."],q:"",t:"Čísla jsou veřejné statistiky (zdroje dole) – tak to i říkej."},
-     {c:C0,s:["A teď to samé u příjmu. <span class='mut'>(karta se otočí)</span>","Kdo skončí v invaliditě třetího stupně, přijde v průměru zhruba o 20 tisíc měsíčně. To je rozdíl mezi průměrnou výplatou a invalidním důchodem.","Do důchodu mu přitom zbývá v průměru kolem 17 let. <b>To je škoda přes 4 miliony korun.</b>","A kolik průměrně vyplatí životko? <b>109 tisíc.</b> Zhruba 3 procenta škody.","<b>Auto se dá koupit znovu. Příjem, ze kterého ho platíte, ne.</b>"],q:"Co vám přijde větší riziko: ztratit auto, nebo příjem?",t:"Po otázce mlč. 109 tisíc je průměr u lidí, kteří pojistku mají – většina má nízké částky. Neříkej, že pojišťovny neplatí; říkej, že lidé mají pojištěno málo."},
-     {c:"Ukázat, že invalidita přichází hlavně v letech, kdy lidé nejvíc vydělávají a mají největší závazky.",s:["Tady je, v jakém věku lidé invalidní důchod pobírají.","<b>Tři čtvrtiny jsou ve věku 45 až 64 let.</b> To jsou roky, kdy většina lidí ještě splácí, pomáhá dětem a spoří na důchod.","A čím je člověk starší, tím je pojištění dražší a tím víc věcí pojišťovna vyloučí. Proto se to řeší teď, ne až to přijde."],q:"Kolik let vám zbývá do pětačtyřiceti?",t:"Nestraš. Ukaž graf, řekni jednu větu o 45–64 a polož otázku. Graf mluví sám."}][Math.min(6,grp-1)]}
-  if(g==="h")return {c:"Ukotvit plán v klientových vlastních slovech. Lidé věří tomu, co sami řekli, ne tomu, co jim řekne poradce.",
-    s:["Na první schůzce jsem se vás ptal, co pro vás peníze znamenají. Tohle jste mi řekl(a):",
-       D.I.motivace?`<i>„${esc(D.I.motivace)}“</i> <span class="mut">(přečti to nahlas, pomalu)</span>`:"<span class='mut'>(přečti nahlas jeho/její odpověď z první schůzky)</span>",
-       "<b>Všechno, co dnes uvidíte, je postavené přesně na tomhle.</b>"],
-    q:"Platí to pořád? Chcete tam něco přidat nebo změnit?",t:"Po otázce mlč. Když klient sám něco doplní, máš nejsilnější motivaci celé schůzky. Zapiš si to a vrať se k tomu u closingu."};
-  if(g==="a")return {c:"Dát klientovi jednoduchý princip (podle horizontu, ne podle „nejlepšího fondu“), aby rozuměl a nehledal produkt.",
-    s:["Většina lidí řeší, jaký fond je nejlepší. To je špatná otázka.",
-       "<b>Správná otázka je: kdy budete ty peníze potřebovat?</b> Peníze na rezervu potřebujete hned, takže musí být v hotovosti. Peníze na rentu budete potřebovat za desítky let, takže mohou být v akciích, které dlouhodobě vydělávají nejvíc.",
-       "Tahle tabulka nám pro každý cíl řekne, jaký poměr akcií, dluhopisů a peněz má smysl. Nevymýšlím to já, je to metodika podle délky investice."],
-    q:"Dává vám smysl, že rezerva a renta nemůžou být ve stejném koši?",o:["„Akcie jsou riskantní.“","Na rok ano, proto tam rezervu nedáváme. Na 20 let je větší riziko nechat peníze na účtu, kde je každý rok sežere inflace. Proto rozhoduje čas, ne pocit."],t:"Nečti tabulku řádek po řádku. Ukaž jeden řádek pro krátký cíl a jeden pro rentu a jdi dál."};
-  if(g==="hy"){const H=D.H;const zakl=H?`Nemovitost za <b>${scrNum(H.cena)}</b>, úvěr ${scrNum(H.uver)}, splátka <b>${scrNum(H.pmt)} měsíčně</b>${H.own>0?`, vlastní zdroje ${scrNum(H.own)}`:""}.`:"";
-    if(grp===1)return {c:"Začít tím největším a nejhmatatelnějším, co klienta čeká: bydlením. Na tomhle bodě se postaví celý plán.",
-      s:["Začneme tím největším, co vás čeká, a to je bydlení. Tohle je finanční rozhodnutí, které ovlivní všechno ostatní.",
-         zakl,H&&H.bank&&H.bank.name?`Podle dnešních sazeb vychází nejlépe ${esc(H.bank.name)} s ${String(H.sazba).replace(".",",")} %. Porovnávám celý trh, ne jednu banku.`:"",
-         "<b>Nejdřív se podívejme, jak vypadají vaše výdaje dnes.</b>"].filter(Boolean),
-      q:"Je tahle cena a lokalita pořád to, co chcete?",t:"Nech klienta mluvit o novém bydlení (kolik pokojů, kde, kdy). Emoce kolem domova jsou nejsilnější motivace v celé prezentaci."};
-    return {c:"Ukázat, že bydlení je v rozpočtu bezpečné, a odsouhlasit splátku jako pevný bod plánu.",
-      s:[`Takhle budou vaše výdaje vypadat po koupi. ${H?`Měsíčně se změní o <b>${sgn(H.delta)}</b>.`:""}`,
-         D.R.hypoKO?`<b class="red">Na rovinu: takhle se to do rozpočtu nevejde, chybí ${scrNum(D.R.hypoKO.chybi)} měsíčně.</b> Aby to vyšlo, musela by splátka být do ${scrNum(D.R.hypoKO.maxPmt)}, tedy nemovitost zhruba do ${scrNum(D.R.hypoKO.cenaMax)}. Raději to slyšíte ode mě teď než od banky.`
-           :D.cf>=5000?"<b>Splátku máte pokrytou a pořád vám zbývá na rezervu i investice.</b> Uvidíte to hned na dalším slidu."
-           :`<b>Vejde se to, ale rozpočet bude napjatý: po koupi zbývá jen zhruba ${scrNum(D.cf)} měsíčně.</b> Proto je o to důležitější mít rezervu a pojištěný příjem.`,
-         "Hypotéku vám vyřídím já: porovnám banky, vyjednám sazbu a hlavně ji napojím na plán, aby splátka nesebrala peníze na rezervu a důchod."],
-      q:"Je pro vás tahle splátka komfortní? Můžeme ji vzít jako pevný bod a postavit všechno ostatní kolem ní?",
-      o:["„Hypotéku si vyřídím sám v bance.“","Můžete. Banka vám ale ukáže jen svou nabídku a nepodívá se, co splátka udělá s vaším důchodem nebo rezervou. Já to mám obojí v jednom plánu a za porovnání trhu nic nedáváte navíc."],
-      t:"Tohle je první malé „ano“. Dokud ho nemáš, nepokračuj. Když splátka klienta děsí, zastav se tady, ne až u podpisu."}}
-  if(g==="p"){const fin=/dosažitelné/.test(lbl),hot=/hotovo/.test(lbl);
-    if(grp===1)return {c:"Ukázat, kolik klientovi měsíčně zbývá, a že každá koruna dostane úkol.",
-      s:[`Tohle je váš plán, zatím bez jakýchkoli rizik. ${D.cf?`<b>Měsíčně vám zbývá ${scrNum(D.cf)}.</b>`:""}`,
-         "Většina lidí tyhle peníze nechá ležet na účtu a za pár let neví, kam zmizely.",
-         `<b>Teď uvidíte, kam půjde každá koruna, a kdy dosáhnete na ${esc(cilTxt)}${D.renta?` a na rentu ${scrNum(D.renta)} měsíčně`:""}.</b>`],
-      q:"Sedí vám tohle číslo, kolik vám měsíčně zbývá?",t:"Pokud klient číslo zpochybní („tolik mi nezbývá“), oprav vstupy hned teď. Plán na špatném cash flow se rozpadne u podpisu."};
-    if(fin)return {c:"Říct pravdu, že na všechno najednou to nestačí, a ukázat dosažitelnou variantu.",
-      s:["Nebudu vám lhát: na všechny cíle najednou to dnes nestačí.","<b>S platbami, které zvládnete, dosáhnete na 100 % oranžových částek.</b> Až se jeden cíl splní, jeho platba se přelije do dalšího.","Je to poctivý plán, ne přání."],
-      q:"Které z těch cílů jsou pro vás nejdůležitější, kdybychom museli volit?",t:"Upřímnost tady buduje víc důvěry než jakýkoli trik. Klient pozná, že mu neprodáváš růžové brýle."};
-    if(hot||last)return {c:"Emoční vrchol: klient vidí svůj plán celý. Pak most k rizikům.",
-      s:["<b>Tohle je váš plán.</b> Všechno, co jste mi řekl(a), že chcete, je tady i s termínem.","<i>(pauza)</i>",
-         "Teď vám ale musím položit jednu nepříjemnou otázku. <b>Co se s tímhle plánem stane, když přestanete vydělávat?</b>"],
-      q:"Co z toho vás těší nejvíc?",t:"Nech klienta odpovědět na „co vás těší nejvíc“ a teprve potom polož otázku na příjem. Kontrast emoce a rizika je to, co prodává ochranu."};
-    return {c:"Krok po kroku přiřadit peníze k cílům. Krátce, ať se klient nenudí.",
-      s:[`Ukaž na oranžovou částku: <b>„Tolik měsíčně jde na tenhle cíl.“</b>`,/navazující/.test(lbl)?"Až se předchozí cíl splní, jeho platba se sem přelije, takže nemusíte přidávat ze svého.":/uvolnění/.test(lbl)?"Po splnění cíle se tahle částka vrací zpátky do vašeho cash flow.":"Řekni jednou větou, co ten cíl znamená pro klienta (ne co je to za produkt)."],
-      q:"Sedí?",t:"Na každém kroku jedno krátké „sedí?“. Sbíráš malá „ano“, která na konci udělají velké „ano“."}}
-  if(kat){const k=(D.R.katastrofy||[])[+kat[1]]||null,jm=k&&k.osoba?(k.osoba.jmeno||"").split(" ")[0]:"";const scn=lbl.split(": ").pop();
-    if(/Dnes/.test(scn))return {c:"Ukázat, že dnes všechno funguje, ale jen díky jednomu zdroji: výplatě.",
-      s:[`${k?`Dnes ${D.par&&jm?esc(jm)+" vydělává":"vyděláváte"} <b>${scrNum(k.normal)}</b> a výdaje jsou ${scrNum(k.vyd)}.`:""} Všechno funguje.`,"<b>Funguje to ale jen do chvíle, než přestane chodit výplata.</b>","Pojďme se podívat, co by na to řekl stát."],
-      q:"Kdyby příjem zítra vypadl, z čeho byste platil(a) výdaje?",t:"Neodpovídej za klienta. Ticho po téhle otázce je nejdůležitějších pět vteřin schůzky."};
-    if(/Invalid/.test(scn)){const iv=k&&k.invAll&&k.invAll[2],ch=k&&iv?(k.cil!=null?k.cil:k.vydFP)-iv.prijem:0;
-      return {c:"Invalidita je nejčastější a nejdražší riziko. Ukázat konkrétní díru v korunách.",
-      s:["Lidé se bojí smrti, ale mnohem pravděpodobnější je, že přežijete a nebudete moct pracovat. Nejčastěji kvůli nemoci, ne úrazu.",
-         iv?`Při invaliditě III. stupně by vám stát poslal zhruba <b>${scrNum(iv.prijem)}</b> měsíčně.${ch>0?` <b class="red">Na ${k.cilTyp==="prijem"?"váš dnešní příjem":"váš život s plánem"} chybí ${scrNum(ch)} každý měsíc.</b>`:""}`:"",
-         "A to ne na rok. Na roky, až do důchodu."].filter(Boolean),
-      q:"Kdo by vám ten rozdíl doplácel?",o:["„To se mi nestane.“","To si myslí každý. Proto se na to díváme v číslech, ne v pocitech. Nejde o to, jestli se to stane, ale co by se stalo s plánem, který jsme právě postavili."],t:"Mluv klidně a věcně. Nestrašíš, ukazuješ čísla. Čím víc dramatizuješ, tím menší důvěra."};}
-    if(/Úmrtí/.test(scn))return {c:"Ukázat, co by po klientovi zbylo pro rodinu a závazky.",
-      s:[k&&k.smrt&&k.smrt.treba?`Kdyby se vám něco stalo, rodina by potřebovala zhruba <b>${scrNum(k.smrt.pc)}</b>, aby udržela bydlení a plán${D.H?" a splatila hypotéku":""}.`:"Tady jsou čísla pro případ úmrtí.",
-         k&&k.smrt&&!k.smrt.treba?"<b>Dobrá zpráva: nikdo na vašem příjmu nezávisí a nemáte závazky, takže tohle pojišťovat nemusíme.</b> Peníze dáme tam, kde dávají smysl.":"Stát dá vdovský a sirotčí důchod, ale jen do 18 let dětí. Pak nedá nic."],
-      q:k&&k.smrt&&k.smrt.treba?"Chtěl(a) byste, aby rodina v takové situaci mohla zůstat bydlet tam, kde je?":"Dává smysl, že tady nic přidávat nebudeme?",
-      t:k&&k.smrt&&!k.smrt.treba?"Když řekneš, co klient NEPOTŘEBUJE, výrazně stoupne důvěra ve všechno ostatní.":"Otázka je řečnická, odpověď zná. Nech ho ji říct nahlas."};
-    return {c:"Dlouhodobá nemoc: rezerva vs. dávka. Uzavřít katastrofy a přejít k řešení.",
-      s:[k&&k.pn?(k.pn.treba?`Nemocenská nepokryje výdaje a rezerva vystačí jen na část roku. <b>Chybí denní dávka zhruba ${fmt(k.pn.denniDop)} Kč.</b>`:`<b>Tady jste v pohodě:</b> rezerva pokryje rok nemoci, takže denní dávku pojišťovat nemusíme.`):"",
-         "Tím jsme prošli všechno, co může plán rozbít.","<b>Teď vám ukážu, jak ho ochránit.</b>"].filter(Boolean),
-      q:"Je něco z toho, co vás překvapilo?",t:"Odpověď na tuhle otázku je tvoje nejlepší munice pro další slide. Zopakuj ji tam jeho slovy."}}
-  if(zp){const fit=/FitSport|zdravý styl/.test(lbl),pct=D.nn&&D.prij?Math.round(D.nn/D.prij*1000)/10:0,A=R.nnAlt,dif=A&&A.kompletni&&R.nn?Math.round(A.celkem-R.nn.celkem):0,nPoj=1+(R.nnAlts||[]).length;
-    if(fit&&/zdravý styl/.test(lbl))return {c:"Ukázat, že pojistné u Kooperativy ještě klesne, když klient žije zdravě. Bonus, ne další rozhodnutí.",
-      s:["A ještě jedna věc: Kooperativa dává slevu za zdravý životní styl. Vyplníte krátký dotazník, a když ho splníte, pojistné na smrt a invaliditu klesne o dalších 5 %. Tohle je ta varianta.","<b>Za to, jak žijete, platíte méně.</b>"],q:"Sportujete a nekouříte?",t:"Nesliboj slevu dopředu: rozhoduje počet bodů v dotazníku. Je to sladidlo, ne hlavní argument."};
-    if(fit)return {c:"Ukázat, že pojistné může ještě klesnout, když klient sportuje. Bonus, ne další rozhodnutí.",
-      s:["A ještě jedna věc: když se hýbete a zapnete si aplikaci NN, pojistné na smrt a invaliditu klesne. Tohle je ta varianta.","<b>Za to, co děláte stejně, platíte méně.</b>"],q:"Sportujete pravidelně?",t:"Nepouštěj se do detailů aplikace. Je to sladidlo, ne hlavní argument."};
-    return {c:"Řešení přesně na díry z předchozích slidů. Cena v kontextu příjmu, ne jako samostatné číslo.",
-      s:["Tohle je ochrana přesně na ty díry, které jsme viděli. Nic navíc, nic, co byste nepotřeboval(a).",
-         D.nn?`<b>Celé to stojí ${scrNum(D.nn)} měsíčně${pct?`, tedy zhruba ${String(pct).replace(".",",")} % vašeho příjmu`:""}.</b> Za to chráníte celý plán, který jsme postavili.`:"",
-         "Pojistné částky nejsou z hlavy: jsou spočítané z toho, co vám chybělo na předchozích slidech.",
-         dif>0?`Spočítal jsem to u ${nPoj>2?nPoj+" pojišťoven":"dvou pojišťoven"}. ${pojInfo(R.nn).n} vychází na stejné krytí o <b>${scrNum(dif)}</b> měsíčně levněji než ${nPoj>2?"další nejlevnější, ":""}${pojInfo(A).n}.`:""].filter(Boolean),
-      q:"Dává vám smysl takhle chránit plán?",
-      o:["„To je drahé.“","Drahé v porovnání s čím? Proti tomu, co by vám chybělo každý měsíc při invaliditě, je to pár procent příjmu. Můžeme ale klidně ubrat. Které riziko z toho, co jsme viděli, jste ochotný(á) nést sám(a)?"],
-      t:"Cenu řekni jednou, klidně, a mlč. Neomlouvej se a hned neslevuj. Kdo po ceně začne mluvit první, prohrává."}}
-  if(soc&&grp>1)return {c:"Pokračování: nech čísla mluvit.",s:["Ukaž na rozdíl mezi tím, co platí státu, a tím, co dostane zpátky. <b>Nic nevysvětluj, jen se zeptej.</b>"],q:"Co vám z toho vychází?",t:"Závěr, který si klient řekne sám, platí dvakrát víc než ten tvůj."};
-  if(soc)return {c:"Rozbít námitku „platím sociální, tak mám dost“. Ukázat poměr toho, co už platí státu, a malého doplatku.",
-    s:["Často slyším: proč pojištění, když platím sociální?","<b>Platíte. A tohle je to, co za to dostanete.</b> Vidíte, kolik státu posíláte a kolik vám vrátí, když se něco stane.","Pojistka je jen malý doplatek k tomu, co už dávno platíte, aby to celé dávalo smysl."],
-    q:"Věděl(a) jste, kolik vlastně na sociálním platíte?",t:"Tenhle slide je juxtapozice: polož čísla vedle sebe a nech klienta, ať si závěr udělá sám."};
-  if(g==="deti")return {c:"Pojištění dětí krátce a standardně. Neřešíme příjem, řešíme vážný úraz a nemoc.",
-    s:["U dětí nepojišťujeme příjem, ten nemají. Pojišťujeme vážný úraz a vážnou nemoc.","<b>Kdyby se dítěti stalo něco vážného, jeden z vás zůstane doma a přijde o výdělek.</b> Tohle pokryje léčbu, rehabilitace a úpravy bydlení."],
-    q:"Dává to smysl?",t:"U dětí se nehádej o detaily. Většina rodičů tady řekne ano sama."};
-  if(g==="zi"){const SS=(typeof R!=="undefined"&&R&&R.S)||{},rr=+SS.renta_r||.045,ii=SS.inflace!=null?+SS.inflace:.03,pp=v=>(Math.round(v*1000)/10).toLocaleString("cs-CZ");
-    return [{c:"Vysvětlit princip jednoduše: pojistka nevyplácí měsíčně, vyplatí jeden balík a ten se postupně rozpouští.",s:["Ukážu vám, jak to pojištění vlastně funguje. Je to jednodušší, než to zní.","<b>Dnes vyděláváte tolik a tolik potřebujete.</b> Ukaž sloupec a přerušovanou čáru."],q:"Sedí vám ta čísla?",t:"Nepředbíhej. Jedno číslo na jeden klik."},
-     {c:"Ukázat propad příjmu při invaliditě.",s:["Teď si představte, že přijde invalidita třetího stupně. Práce skončí.","<b>Stát pošle invalidní důchod, ale každý měsíc chybí tolik.</b> Ukaž oranžový přerušovaný rámeček."],q:"Z čeho byste tohle každý měsíc doplácel(a)?",t:"Nech chvíli ticho. Ta díra musí zapůsobit dřív, než ukážeš řešení."},
-     {c:"Pojistka = jeden velký balík peněz.",s:["Tady nastoupí pojistka.","<b>Pojišťovna vám vyplatí pojistnou částku najednou.</b> Žádné měsíční dávky, celý balík peněz, se kterým můžete naložit, jak chcete."],q:"",t:"Řekni to číslo nahlas a pomalu."},
-     {c:"Balík se zainvestuje a rozpouští se v měsíční rentě.",s:[`Ty peníze nenecháme ležet na účtu. Dáme je do rentiérského portfolia, se kterým dlouhodobě počítáme na zhruba ${pp(rr+ii)} % ročně, po inflaci ${pp(rr)} %.`,"<b>Každý měsíc si z něj ukrojíte rentu</b>, a to až do roku na grafu. Pak je balík vyčerpaný a nastupuje důchod nebo renta z plánu."],q:"Dává vám to smysl?",t:"Říkej „počítáme s“, ne „vydělá“. Výnos není zaručený, je to dlouhodobý předpoklad."},
-     {c:"Uzavřít: příjem je zpátky, plán jede dál.",s:["<b>Invalidní důchod plus renta z pojistky a jste zpátky na tom, co potřebujete.</b>","Cíle, spoření i rodina jedou dál, i když vy pracovat nemůžete."],q:"Chcete to mít takhle zajištěné?",t:"Přirozený moment na mikrosouhlas. Polož otázku a mlč."}][Math.min(4,grp-1)]}
-  if(g==="p2")return grp===1?{c:"Ukázat, že plán i s ochranou pořád funguje.",s:["Teď stejný plán, ale už s ochranou.","<b>Pořád dosáhnete na své cíle a navíc je máte chráněné.</b>"],q:"Sedí vám to takhle?",t:"Jestli plán s pojištěním dosahuje míň, řekni to dřív, než se klient zeptá."}
-    :{c:"Rychle projet kroky plánu s pojištěním.",s:["Ukazuj krok po kroku, jedna věta na krok."],q:"Sedí?",t:"Tady už nic nevysvětluj znovu, klient to zná. Zrychli."};
-  if(g==="st")return {c:"Ukázat, kde peníze leží dnes a kde budou. Peníze na účtu ztrácí hodnotu.",
-    s:grp===1?["Tohle je, kde máte peníze dnes.","<b>Všechno, co leží na účtu nad rezervu, každý rok tiše ztrácí hodnotu kvůli inflaci.</b>"]:["Takhle to bude vypadat po realokaci.",`${D.rez?`Rezervu ${scrNum(D.rez)} necháváme v hotovosti, ať jste kdykoli v klidu.`:""} Zbytek pracuje podle cílů.`],
-    q:grp===1?"Víte, kolik vám na účtu reálně vydělává?":"Sedí vám tohle rozložení?",t:"Nemluv o konkrétních fondech. Mluv o tom, co peníze dělají."};
-  if(/^(tx|to)$/.test(g)&&/ – FitSport$/.test(lbl))return {c:"Ukázat, kolik ušetří s FitSportem.",s:["Teď to samé s FitSportem.","<b>Když se budete hýbat a doložíte to, platíte měsíčně méně.</b> Ukaž rozdíl na slidu a řekni ho nahlas."],q:"Dává vám to smysl?",t:"FitSport je sleva za aktivitu, ne záruka. Řekni, že se každý rok vyhodnocuje."};
-  if(/^(tx|to)$/.test(g)&&/ – připojištění$/.test(lbl))return {c:"Projít připojištění jedno po druhém a říct celkovou cenu.",s:["Tady jsou jednotlivá připojištění, která sjednáváme.","<b>U každého řekni jednou větou, před čím chrání</b>, a nakonec celkovou měsíční cenu."],q:"Je něco, co byste vynechal(a)?",t:"Cenu říkej nahlas a hned. Klient ji vidí na slidu, a kdybys ji obešel, bude to působit jako schovávání."};
-  if(/^(tx|to)$/.test(g)&&/ – detail: /.test(lbl)){const nm=esc(lbl.split(" – detail: ").slice(1).join(" – detail: "));return {c:"Představit produkt, do kterého právě posíláš peníze. Jedna věta k čemu, poplatky nahlas.",s:[`<b>${nm}</b>: jedna věta, jakou roli má ve vašem plánu (růst, stabilita, nebo likvidita).`,"<b>Poplatky řekni nahlas</b>: vstupní, roční správa a případný poplatek z výnosu. Vidí je na slidu, ale slyšet je mají od tebe.","Historické výnosy vždy s dovětkem, že nejsou zárukou budoucích."],q:"Je k tomuhle produktu něco nejasné?",t:"Produkt, který už klient viděl u převodu, se u trvalého příkazu znovu neotevírá. Jestli se ptá, vrať se o slide zpět."};}
-  if(/^(tx|to)$/.test(g)&&grp===1)return {c:"Ukázat, odkud peníze půjdou a kam. Nad cílovými produkty je nové rozložení.",s:["Vlevo je, odkud peníze vezmeme. Vpravo, kam půjdou.","<b>Kolečko nad produkty je nové rozložení celého portfolia.</b> Každý produkt vám pak otevřu a řeknu, co to je a kolik stojí."],q:"Je tohle srozumitelné?",t:"Nespěchej. Tady se rozhoduje, jestli klient přijme, že peníze opravdu pojedou."};
-  if(/^(tx|to)$/.test(g)&&grp>1)return {c:"Další krok převodu.",s:["Přečti z dolního řádku: <b>kolik, odkud, kam</b> a jednu větu proč."],q:"",t:"Jestli klient ztrácí pozornost, řekni „a stejně pokračujeme dál“ a proklikej zbytek."};
-  if(/^(tx|to)$/.test(g)||/Převod|Příkaz|převod|příkaz/.test(lbl))return {c:"Projít konkrétní převody a trvalé příkazy. Každý krok jednou větou proč.",
-    s:["Přečti z dolního řádku: odkud, kam, kolik.","<b>Ke každému kroku jen jedno „proč“</b>, je napsané vedle (DIP, převod PP bez poplatku, rezerva…)."],q:"Je tohle srozumitelné?",t:"Tady klient často ztrácí pozornost. Jestli je kroků hodně, řekni „a stejně pokračujeme dál“ a proklikej."};
-  if(g==="r2")return {c:"Ukázat produkty a POPLATKY na rovinu. Transparentnost = důvěra.",
-    s:["Tady je přehled produktů a změn.","<b>Poplatky vám řeknu rovnou, ať vás nic nepřekvapí:</b> vstupní poplatek je ve vkladech, roční správa a u některých fondů poplatek z výnosu.","Raději to slyšte ode mě teď než za rok z výpisu."],
-    q:"Máte k produktům nějakou otázku?",o:["„Proč bych platil poplatky? Dám to do ETF sám.“","Můžete. Otázka je, jestli to vydržíte, když trh spadne o 30 %. Nejvíc peněz lidé neztratí na poplatcích, ale tím, že v krizi prodají. Za plán platíte i za to, že vás z toho podržím."],
-    t:"Nikdy neříkej výnosy jako jistotu. Vždy „historicky“, „dlouhodobý průměr“, „není to garantované“."};
-  if(/^(tl|gr|cft)$/.test(g)&&grp>1){const ev=lbl.replace(/^[^:]+:\s*/,""),evS=esc(ev);
-    const line=/^Refixace/.test(ev)?"Tady vám končí fixace. <b>Ozvu se vám půl roku předem a vyjednáme novou sazbu.</b> O tohle se nemusíte starat."
-      :/^Splacen/.test(ev)?"Tady máte splaceno. <b>Splátka se uvolní a ty peníze zase dostanou úkol.</b>"
-      :/Koupě nemovitosti/.test(ev)?"Tady se stěhujete. Výdaje se změní o splátku, ale plán s tím počítá."
-      :/^Důchod/.test(ev)?`Tady jde do důchodu ${esc(ev.replace(/^Důchod:\s*/,""))}. Od státu přijde méně než výplata, a právě tady začíná pracovat renta.`
-      :/^Renta/.test(ev)?`Tady začínáte čerpat rentu${D.renta?" "+scrNum(D.renta)+" měsíčně":""}. <b>Tohle je moment, kvůli kterému to celé děláme.</b>`
-      :/Konec renty/.test(ev)?"Tady je renta vyčerpaná. Je to modelový konec, ne termín, kdy peníze dojdou bez varování. Každý rok to spolu zkontrolujeme."
-      :/^Konec:/.test(ev)?`${evS}: dočasný příjem končí a plán s tím počítá.`
-      :/^Nahrazeno/.test(ev)?`${evS}: stávající úvěr se doplatí z prodeje a jeho splátka zmizí.`
-      :`Tady máte <b>${evS}</b>. Splněno.`;
-    return {c:"Další bod na ose: jedna věta, co ten moment znamená pro klienta.",s:[line],q:/^Renta|^Důchod/.test(ev)?"Jak si ten čas představujete?":"",t:"Mluv o životě, ne o číslech. Čísla vidí na slidu."}}
-  if(g==="tl")return {c:"Časová osa: klient vidí svůj život, ne tabulku.",s:["Tady je váš plán v čase. Každý bod je moment ve vašem životě.","<b>Ukaž na nejbližší splněný cíl:</b> „Tady už budete mít…“"],q:"Který z těch momentů je pro vás nejdůležitější?",t:"Zapamatuj si odpověď a použij ji u closingu: „Abyste za X let měl(a)…“"};
-  if(g==="gr")return {c:"Ukázat růst majetku. Předpoklad, ne slib.",s:["Takhle by mohl majetek růst, když plán dodržíte.","Je to model podle dlouhodobých průměrů, ne záruka. <b>Hlavní je, že máte směr a čísla, podle kterých se můžeme každý rok kontrolovat.</b>"],q:"Je to představa, se kterou jste spokojený(á)?",t:"Neslibuj konkrétní částku v budoucnu. Kontrolní schůzky jednou ročně jsou tvoje udržovačka."};
-  if(g==="cft"){const L=lbl.replace(/^Cash flow: /,"");
-    if(L==="přehled")return {c:"Cash flow v čase – celý graf, pak bod po bodu.",s:["Tohle je váš měsíční rozpočet od dneška až do důchodu. <b>Oranžová čára jsou příjmy, šedá výdaje včetně plateb do plánu, oranžová plocha mezi nimi je to, co vám každý měsíc opravdu zbude.</b>","Projdeme to bod po bodu."],q:"",t:"Neříkej čísla, jen co je co na grafu. Klikni dál."};
-    if(L==="celý plán")return {c:"Celý plán najednou.",s:["A takhle to vypadá celé. <b>V žádném bodě se nedostanete do mínusu</b> – cash flow je vždy kladné.","Když se něco uvolní, peníze dostanou další úkol."],q:"Dává vám to takhle smysl?",t:"Tady nech klienta mluvit. Kontrolní otázka, ne prodej."};
-    return {c:"Bod v čase: "+L,s:["<b>Řekni tři čísla nahlas: příjmy, výdaje, kolik zbývá.</b> U „Dnes“ je to dnešní stav, od dalšího bodu už výdaje obsahují i spoření a pojištění z plánu.","Pak jen to, co se v tomhle bodě změnilo (oranžový řádek pod nadpisem)."],q:"",t:"Max 15 sekund na bod. Rozpis pod čísly jen když se klient zeptá."}}
-  if(g==="s")return {c:"Připravit klienta na krizi předem, aby za rok nerušil smlouvy.",
-    s:["Jedna věc, kterou vám řeknu teď, abych vám ji nemusel říkat v krizi.","<b>Trhy budou padat. To je jisté. Nejvíc peněz lidé neztratí na trhu, ale tím, že v propadu prodají.</b>","Až to přijde, zavoláte mi dřív, než cokoli uděláte. Domluveno?"],
-    q:"Domluveno?",t:"Tohle „domluveno“ je závazek. Snižuje storna a buduje dlouhodobý vztah."};
-  if(g==="z")return {c:"CLOSE. Shrnout, položit otázku na rozhodnutí a mlčet.",
-    s:["Shrnu to:",`<b>1.</b> ${D.H&&!D.R.hypoKO?"Bydlení máte spočítané a víte, co udělá s rozpočtem. ":""}Víte, kam půjde každá koruna a kdy dosáhnete na ${esc(cilTxt)}.`,`<b>2.</b> Plán je chráněný${D.nn?` za ${scrNum(D.nn)} měsíčně`:""}.`,"<b>3.</b> Tady jsou konkrétní kroky, jak to spustit.",
-       "<b>Pojďme to zrealizovat. Jdeme do toho?</b>","<i>(TICHO. Nic neříkej, dokud neodpoví.)</i>"],
-    q:"Jdeme do toho?",
-    o:["„Musím si to rozmyslet.“","Jasně, je to důležité rozhodnutí. Abych vám pomohl: co konkrétně si potřebujete promyslet? Plán, částku, nebo něco jiného? (Pak řeš tu jednu věc. Většinou je to částka, a tu můžeme upravit hned teď.)"],
-    t:"Po „Jdeme do toho?“ je ticho tvoje zbraň. Kdo promluví první, prohrál. Když řekne ano, okamžitě přejdi k dalšímu kroku: „Dobře, teď vás provedu, co se bude dít.“"};
-  if(g==="e")return {c:"Doporučení. Ptát se teď, na vrcholu důvěry, ne až někdy příště.",
-    s:["Děkuju. Ještě poslední věc.","<b>Moje práce stojí na doporučeních. Komu z vašich blízkých by tohle, co jste dnes viděl(a), pomohlo?</b>","Kolegové v práci, přátelé, rodina. Kdo řeší bydlení, má děti nebo neví, co s penězi?"],
-    q:"Koho vás napadá jako prvního?",
-    o:["„Nikoho mě teď nenapadá.“","Rozumím. Zkusme to jinak: kdo z vašich známých teď kupuje byt nebo čeká dítě? (Konkrétní situace pomůže víc než obecná otázka.)"],
-    t:"Neomlouvej se za to, že se ptáš. Doporučení není prosba. Je to přirozený důsledek dobře odvedené práce. Měj připravený papír a zapisuj jména."};
+     {c:C0,s:["A teď to samé u příjmu. <span class='mut'>(karta se otočí)</span>","Kdo skončí v invaliditě třetího stupně, přijde v průměru zhruba o 20 tisíc měsíčně. To je rozdíl mezi průměrnou výplatou a invalidním důchodem.","Do důchodu mu přitom zbývá v průměru kolem 17 let. <b>To je škoda přes 4 miliony korun.</b>","A kolik průměrně vyplatí životko? <b>109 tisíc.</b> Zhruba 3 procenta škody.","<b>Auto se dá koupit znovu. Příjem, ze kterého ho platíte, ne.</b> Tohle je průměr. Vaše číslo uvidíte za chvíli."],q:"Co by vás zasáhlo víc: ztratit auto, nebo příjem?",t:"Po otázce mlč. 109 tisíc je průměr u lidí, kteří pojistku mají – většina má nízké částky. Neříkej, že pojišťovny neplatí; říkej, že lidé mají pojištěno málo."},
+     {c:"Ukázat, že invalidita přichází hlavně v letech, kdy lidé nejvíc vydělávají a mají největší závazky.",s:["Tady je, v jakém věku lidé invalidní důchod pobírají.","<b>Tři čtvrtiny jsou ve věku 45 až 64 let.</b> To jsou roky, kdy většina lidí ještě splácí, pomáhá dětem a spoří na důchod.","S věkem pojištění zdražuje a pojišťovna častěji něco vyloučí."],
+       q:vek>=45?"Jak to vidíte kolem sebe, znáte někoho, koho to potkalo?":vek>0?`Do pětačtyřiceti vám zbývá ${scrLet(45-vek)}. Co všechno budete v té době platit?`:"Co všechno budete v té době ještě platit?",t:"Nestraš. Ukaž graf, řekni jednu větu o 45–64 a polož otázku."}][Math.min(6,grp-1)]}
+  /* ---------- příjmy po katastrofě ---------- */
+  if(kat){const X=D.kat[+kat[1]],k=X&&X.k;if(!k)return null;const w=D.kat.length>1?esc(k.osoba.jmeno):"",kv=X.v,scn=lbl.split(": ").pop(),osvc=!!k.osoba.osvc&&!(k.osoba.zam>0),druha=+kat[1]>0;
+    const cil=k.cilTyp==="prijem"?"Na dnešní příjem":k.cilTyp==="vyd"?"Na běžné výdaje":"Na výdaje i s plánem";
+    if(/Dnes/.test(scn))return {w,c:"Dnes všechno funguje díky jednomu zdroji: výplatě.",
+      s:[druha?`Teď totéž pro druhého z vás. Stejný princip, jiná čísla: příjem <b>${N(k.normal)}</b>, výdaje ${N(k.vyd)}.`:`Dnes máte příjem <b>${N(k.normal)}</b> a výdaje ${N(k.vyd)}. Všechno funguje.`,"<b>Celý plán stojí na tom, že budete dál vydělávat.</b>"],
+      q:`Kdyby vám příjem zítra na rok vypadl, z čeho byste ${kv.l("platil")} ${D.splatky>0?"splátky a běžný život":"běžný život"}?`,t:"Neodpovídej za klienta. Počítej v duchu do pěti."};
+    if(/Invalid/.test(scn)){const celkem=X.gap*12*X.roky;
+      return X.gap>0?{w,c:"Klient sám pojmenuje díru a uslyší její cenu.",
+        s:[`${X.duch>0?`Stát by vám při invaliditě třetího stupně poslal <b>${N(X.duch)}</b>`:`<b class="red">V plánu chybí invalidní důchod z IOLDP.</b> Bez něj díru neříkej jako jisté číslo. Počítám teď s nulou od státu`}${X.pas>0?` a zůstalo by ${N(X.pas)} z ostatních příjmů`:""}. ${cil} potřebujete <b>${N(k.cil)}</b>. ${mut("pauza")}`,
+           `<b>Rozdíl je ${M(X.gap)}, na ${scrLet(X.roky)}.</b>${celkem>=1e6?` Dohromady přes ${(Math.floor(celkem/1e5)/10).toLocaleString("cs-CZ")} milionu korun.`:""}${D.splatky>0&&!druha?` Jen splátky úvěrů jsou ${M(D.splatky)}.`:""}`],
+        q:"Kdo ten rozdíl zaplatí?",o:druha?[]:scrObj({...D,v:kv},"inv"),t:"Jedno číslo, jedna otázka, ticho. Žádné cizí tragédie. O pojistce ještě nemluv."}
+       :{w,c:"Tady díra není. Řekni to nahlas.",s:[`I při invaliditě třetího stupně by vám přicházelo <b>${N(X.stat)}</b> a to stačí.`,"<b>Tady vám nic navíc neprodám.</b>"],q:"Rozumíme si, proč tady nic přidávat nebudeme?",t:"Co klient nepotřebuje, zvyšuje důvěru v to, co mu doporučíš."}}
+    if(/Úmrtí/.test(scn)){const sm=k.smrt||{},dr=sm.druhy?scrJm(sm.druhy):"",dv=scrTvar([sm.druhy]),byl=kv.x("nebyl","nebyla","nebyli","nebyl/a");
+      if(!sm.treba)return {w,c:"Říct nahlas, co klient nepotřebuje.",s:["Úmrtí vám pojišťovat nebudu. <b>Nemáte koho zaopatřit ani co splácet.</b>","Ty peníze budou užitečnější jinde v plánu."],q:"Souhlasíte?",t:"Říkej to klidně a nahlas. Když jinde řekneš, že pojištění potřebuje, uvěří ti."};
+      if(!sm.zavisli)return {w,c:"Krytí jen na dluh, nic víc.",s:[`Na vašem příjmu nikdo nezávisí, zůstaly by jen úvěry <b>${N(sm.zavazky)}</b>.`,`<b>Pojišťujeme jen tenhle dluh</b>, aby ho po vás nikdo neřešil. Vychází částka ${N(sm.pc)}.`],q:"Dává to takhle smysl?",t:"Nic nepřidávej."};
+      return {w:dr?`${esc(sm.druhy)} – teď se dívej tam`:w,c:"Zjistit, co má pro rodinu zůstat stejné, a teprve pak říct částku.",
+        s:[dr?`<b>Kdyby tu ${esc(X.jm)} ${byl}, co byste ${dv.l("chtěl")}, aby zůstalo stejné?</b> ${mut("ticho, nech ho nebo ji domluvit")}`:`<b>Kdybyste tu ${byl}, co má pro vaši rodinu zůstat stejné?</b> ${mut("ticho")}`,
+           `Aby to tak zůstalo, je v návrhu částka <b>${N(sm.pc)}</b>.${sm.davky>0?` Stát by k tomu posílal ${M(sm.davky)}, ale jen po omezenou dobu.`:""}${sm.zavazky>0?` Úvěry dnes dělají ${N(sm.zavazky)}.`:""}`,
+           `Tohle číslo není o penězích. Je o tom, aby ${dr?esc(dr):"rodina"} ${dr?dv.x("nemusel","nemusela","nemuseli"):"nemusela"} řešit účty ve chvíli, kdy bude řešit úplně jiné věci.`],
+        q:"Je to tak, jak byste to "+(dr?dv.l("chtěl"):kv.l("chtěl"))+"?",t:"Zpomal. Na slidu jsou dvě varianty výpočtu, nahlas říkej jen částku z návrhu. Pak v klidu „pojďme dál“."}}
+    return {w,c:k.pn&&k.pn.treba?"Dlouhá nemoc: rezerva sama nestačí.":"Ukázat, že kde to jde, nic neprodáváš.",
+      s:k.pn&&k.pn.treba?[osvc?"Jako OSVČ od státu při nemoci nedostanete nic, pokud si neplatíte dobrovolné nemocenské pojištění.":`Nemocenská je nižší než výplata a ${k.pn.uspory>0?`rezerva ${N(k.pn.uspory)} celý rok nepokryje`:"rezervu zatím nemáte"}.`,`<b>Chybí denní dávka zhruba ${N(k.pn.denniDop)}.</b>${k.pn.uspory>0?" Zbytek zvládne rezerva.":""}`]
+        :["Tady vám nic neprodám. <b>Rok nemoci zvládne rezerva sama.</b> "+mut("pauza"),"Říkám to záměrně. Když vám jinde řeknu, že pojištění potřebujete, víte, že to myslím vážně."],
+      q:"Co z těch situací by pro vás bylo nejhorší?",t:"Odpověď zopakuj na dalším slidu jeho slovy: „Protože jste "+kv.l("říkal")+"…“"}}
+  /* ---------- návrh pojištění ---------- */
+  if(zp){const pi=+zp[1],X=D.kat[pi],zv=X?X.v:v,w=D.kat.length>1&&X?esc(X.k.osoba.jmeno):"",A=RR.nnAlt,cena=((RR.pojOs||{}).dosp||[])[pi],mc=cena>0?Math.round(cena):0,vic=D.kat.length>1||D.deti>0;
+    const dif=A&&A.kompletni&&RR.nn&&D.nn?Math.round(A.celkem-RR.nn.celkem):0,nPoj=1+(RR.nnAlts||[]).length,pct=D.nn&&D.prij?pc(D.nn/D.prij):"";
+    if(/zdravý styl|FitSport/.test(lbl)){const zd=/zdravý styl/.test(lbl);return {w,c:"Možná sleva. Bonus, ne další rozhodnutí.",s:[zd?"Kooperativa dává slevu za zdravý životní styl. Rozhoduje krátký dotazník.":"Kdo pravidelně sportuje a doloží to v programu FitSport, platí na smrt a invaliditu míň.","<b>Krytí zůstává stejné, mění se jen cena.</b>"],q:zd?"Kouříte? A jak často se hýbete?":"Sportujete pravidelně?",t:"Neslibuj slevu dopředu. Když si klient není jistý, počítej bez ní."}}
+    if(/ – (celkový příjem|výdaje)/.test(lbl)){const B=RR.varAlt&&RR.varAlt.nn&&RR.varAlt.nn.celkem>0?Math.round(RR.varAlt.nn.celkem):0,vyssi=/celkový příjem/.test(lbl);
+      return {w,c:"Jen srovnání. Doporučení zůstává jedno.",s:[vyssi?"Kdybyste "+zv.l("chtěl")+" při výpadku udržet celý dnešní příjem, vypadalo by to takhle.":"Tohle je menší varianta, která drží jen výdaje.",B?`Celkem by to stálo ${M(B)}${D.nn?`, návrh v plánu stojí ${N(D.nn)}`:""}. <b>${vyssi?"Já doporučuju návrh z předchozího slidu, protože drží to, co chcete chránit.":"Já doporučuju tu předchozí."}</b>`:""].filter(Boolean),q:"",t:"Když se klient neptá, jdi rovnou dál. Dvě varianty zvyšují váhání."}}
+    if(pi>0)return {w,c:"Druhý z páru slyší svá čísla, ne celý výklad znovu.",s:[X&&X.gap>0?`Při invaliditě by vám chybělo <b>${M(X.gap)}</b>.${mc?` Ochrana stojí <b>${M(mc)}</b>.`:""}`:mc?`Ochrana stojí <b>${M(mc)}</b>.`:"Stejný princip, menší krytí.","Domácnost stojí na dvou příjmech. Zajišťujeme oba."],q:"Dává vám smysl, proč má každý z vás jiné krytí?",t:"Když se částky hodně liší, vysvětli proč dřív, než se zeptají."};
+    return {w,c:"Záplata přesně na tu díru. Cenu řekni jednou, klidně, a nech ji doznít.",
+      s:[`${X&&X.gap>0?`Viděli jsme, že by vám chybělo ${M(X.gap)}. `:""}<b>Tohle je ochrana přesně na ty díry, nic navíc.</b>`,
+         mc||D.nn?`Stojí <b>${M(mc||D.nn)}</b>${vic&&mc&&D.nn&&mc!==D.nn?`, ${D.deti?"za celou rodinu":"za oba"} dohromady ${N(D.nn)}`:""}${pct?`. To je ${pct} příjmu domácnosti`:""}. ${mut("ticho")}`:"",
+         dif>0?`Porovnal jsem ${nPoj} ${scrPl(nPoj,"pojišťovnu","pojišťovny","pojišťoven")}. ${esc(pojInfo(RR.nn).n)} vychází při stejném krytí o <b>${M(dif)}</b> levněji než ${nPoj>2?"další v pořadí, ":""}${esc(pojInfo(A).n)}.`:"",
+         "Lidé se u pojištění bojí dvou věcí: že platí zbytečně a že pojišťovna nezaplatí. Proto pojišťujeme jen to, co by vás opravdu položilo, a zdravotní dotazník vyplníme spolu, pomalu a pravdivě."].filter(Boolean),
+      q:"Je tahle částka za tuhle jistotu pro vás v pořádku?",
+      o:scrObj({...D,v:zv},"zp").concat([["„Je to drahé.“",`„V porovnání s čím?“ Počkej. Pak: „${X&&X.gap>0?`Na jedné straně ${N(mc||D.nn)}, na druhé ${N(X.gap)}, které by chyběly každý měsíc. `:""}Které z těch rizik byste si ${zv.l("chtěl")} nést ${zv.x("sám","sama","sami")}?“ Uber jen tam, kde to klient řekne.`]]),
+      t:dif<0?`<b>Pozor:</b> ${esc(pojInfo(A).n)} vychází o ${M(-dif)} levněji. Měj připravené, proč doporučuješ ${esc(pojInfo(RR.nn).n)}, nebo pojišťovnu změň.`:"Po ceně mlč a neslevuj. Ticho není námitka."}}
+  if(soc){const cur=/^socs/.test(g),X=D.kat[+soc[1]],w=D.kat.length>1&&X&&grp===1?esc(X.k.osoba.jmeno):"",od=(scrTxt(f.h).match(/STÁT\s+\D*?(\d[\d\s]*?) Kč\/měs/)||[])[1],osvc=X&&X.k.osoba.osvc;
+    if(cur)return grp===1?{w,c:"Ukázat, na co stačí to, co klient už má. Bez pomlouvání staré smlouvy.",s:["Tady je vaše dnešní pojistka vedle toho, co dá stát.","<b>Něco kryje a je dobře, že ji máte.</b> Podívejme se, jestli stačí na váš dnešní život."],q:"Kdy jste ji naposledy přepočítávali?",t:"Kde je stará smlouva lepší, řekni to první."}
+      :{w,c:"Nech čísla mluvit.",s:["Tohle by přišlo od státu, tohle z dnešní pojistky. "+mut("ukaž na zbytek do plné čáry"),last?"<b>A tohle by chybělo.</b>":""].filter(Boolean),q:last?(X?X.v:v).l("Věděl")+" jste, že to vychází takhle?":"",t:"Nehodnoť, kdo smlouvu sjednal."};
+    if(/ – (celkový příjem|výdaje)/.test(lbl)&&grp>3)return {w,c:"Srovnání druhé varianty krytí.",s:["Stejný obrázek pro druhou variantu krytí. "+mut("ukaž, kam teď sahá oranžová")],q:"",t:"Když klient první variantu odsouhlasil, tyhle slidy proklikni."};
+    if(grp===1)return {w,c:"Odpovědět na „platím sociální, tak mám dost“ dřív, než to klient řekne.",
+      s:["Možná vás napadlo: proč pojištění, když platím sociální?",od?`<b>${osvc?"Na sociálním odvádíte zhruba":"Na sociální odchází z vaší práce"} ${od.replace(/\s/g,NB)}${NB}Kč měsíčně${osvc?"":", vaše část i část zaměstnavatele"}.</b> Fér je dodat, že se z toho platí i váš budoucí důchod.`:"<b>Platíte. A tohle je to, co za to dostanete.</b>"],q:`${(X?X.v:v).l("Tušil")} jste, že je to tolik?`,t:"Polož čísla vedle sebe a nevysvětluj je."};
+    return grp===2?{w,c:"Co by přišlo zpátky.",s:[X&&X.duch>0?`Při invaliditě třetího stupně by z toho přišlo <b>${M(X.duch)}</b>.`:"Tohle by přišlo zpátky, kdyby se něco stalo."],q:"Co vám z toho vychází?",t:"Závěr nech na klientovi."}
+      :{w,c:"Pojistka jen doplňuje to, co chybí.",s:["Stát dá základ. <b>Oranžová část je to, co doplní pojistka.</b> Nic víc od ní nechceme."],q:"",t:"Jedna věta a dál."}}
+  if(g==="deti"){const n=(RR.detiPoj||[]).length||D.deti,dc=Math.round((RR.pojOs||{}).detiCelkem||0);return {c:"Krátké „ano“ bez vyjednávání.",
+    s:["U dětí se nepojišťuje příjem, protože ho nemají. Pojišťuje se vážný úraz a vážná nemoc. "+(n>1?"A u všech dětí stejně.":""),"Kdyby se něco vážného stalo, jeden z rodičů zůstane doma a jeho výdělek vypadne.",dc?`<b>${n>1?"Za děti dohromady":"Za dítě"} je to ${M(dc)}.</b>`:""].filter(Boolean),q:"Sedí vám to takhle?",t:"Neporovnávej detaily připojištění, dokud se nezeptají."}}
+  if(g==="zi"){const X=D.kat.find(x=>x.k.invAll&&x.k.invAll[2]&&x.k.invAll[2].pcDop>0),rr=+S.renta_r||.045,ii=S.inflace!=null?+S.inflace:.03;if(!X)return null;
+    const k=X.k,pcI=Math.round(k.invAll[2].pcDop),fac=FPE.pvAnn(1,Math.max(1,k.roky||0),rr),renta=fac>0?Math.round(pcI/fac/100)*100:0,rok=k.konecInv?new Date(k.konecInv).getFullYear():0;
+    return [{w:D.kat.length>1?esc(k.osoba.jmeno):"",c:"Vysvětlit princip na vlastních číslech klienta.",s:["Ukážu vám, jak to pojištění funguje. Je to jednodušší, než to zní.",`<b>Dnes přichází ${N(k.normal)} a potřebujete ${N(k.cil)}.</b>`],q:"Sedí vám ta čísla?",t:"Jedno číslo na jeden klik."},
+     {c:"Propad příjmu.",s:[`Přijde invalidita třetího stupně a práce skončí. Od státu ${X.duch>0?N(X.duch):mut("doplň invalidní důchod z IOLDP")}${X.pas>0?`, z ostatních příjmů ${N(X.pas)}`:""}.`,`<b>Každý měsíc chybí ${N(X.gap)}.</b>`],q:"",t:"Dvě vteřiny ticha, pak klik."},
+     {c:"Pojistka vyplatí všechno najednou.",s:[`Tady nastoupí pojistka. <b>Pojišťovna vyplatí ${N(pcI)} najednou.</b>`,`Zní to jako hodně. Ale je to jen vašich ${N(X.gap)} měsíčně na ${scrLet(X.roky)}.`],q:"",t:"Řekni částku nahlas a pomalu."},
+     {c:"Z balíku se stane měsíční renta.",s:[`Ty peníze nenecháme ležet. Dáme je do portfolia, u kterého plán počítá s výnosem ${pc(rr+ii)} ročně, po inflaci ${pc(rr)}. Je to předpoklad, ne záruka.`,`<b>Každý měsíc si z něj ukrojíte ${N(renta)}</b>${rok?`, až do roku ${rok}`:""}.`],q:"Dává vám to smysl?",t:"Říkej „počítáme s“, ne „vydělá“."},
+     {c:"Příjem je zpátky, plán běží dál.",s:[`<b>${X.duch>0?"Invalidní důchod plus renta z pojistky":"Renta z pojistky"} a jste zpátky na ${N(X.stat+renta)} měsíčně.</b>`,D.cile.length?`I cíl „${esc(D.cile[0].n)}“ by v plánu mohl zůstat.`:"Životní úroveň může zůstat, i když práce skončí."],q:"Chcete to mít takhle zajištěné?",t:"Polož otázku a mlč. Je to první skutečné „ano“ na ochranu."}][Math.min(4,grp-1)]}
+  if(g==="pv"){const V=RR.volbaPoj||{},a=V.min&&V.min.nn?Math.round(V.min.nn.celkem||0):0,b=V.dop&&V.dop.nn?Math.round(V.dop.nn.celkem||0):0,prj=!!(D.I.nastaveni||{}).poj_prijem;
+    return {c:"Klient si vybere rozsah sám, ty jasně řekneš, co doporučuješ.",
+      s:[`Máte dvě možnosti. <b>Minimální${a?` za ${M(a)}`:""}</b> pokryje běžné výdaje, ale investice na cíle by se zastavily. <b>Doporučená${b?` za ${N(b)}`:""}</b> udrží ${prj?"celý dnešní příjem":"i finanční plán"}.`,
+         a&&b>a?`Rozdíl je <b>${M(b-a)}</b>.`:"",`Na vašem místě bych vzal doporučenou${D.cile.length?`, protože chcete „${esc(D.cile[0].n)}“ i ve chvíli, kdy se něco pokazí`:""}. Rozhodnutí je vaše.`].filter(Boolean),
+      q:"Která vám sedí víc?",o:[["„Dám tu levnější.“","„V pořádku, běžný život je krytý. Jen ať počítáte s tím, že při invaliditě se zastaví spoření na cíle.“ Víc nepřesvědčuj. Pozdější navýšení může znamenat nový zdravotní dotazník, řekni to rovnou."]],t:"Klikni na variantu, kterou klient vybere, zbytek plánu se podle ní přepočítá."}}
+  if(g==="pfs"){const u=RR.nn&&RR.nnFit?Math.round(RR.nn.celkem-RR.nnFit.celkem):0;
+    return {c:"Zjistit, jestli má klient na slevu opravdu nárok.",s:["Pojišťovna dává slevu těm, kdo se hýbou a žijí zdravě."+(u>0?` <b>U vás by to dělalo ${M(u)}, za rok ${N(u*12)}.</b>`:""),"Krytí je v obou případech stejné."],q:"Sportujete pravidelně a jste "+v.x("ochotný","ochotná","ochotní")+" to dokládat?",t:"Neslibuj slevu, na kterou nemá nárok. V pochybnosti vyber variantu bez slevy."}}
+  /* ---------- struktura, převody, příkazy, produkty ---------- */
+  if(g==="st"){const nove=RR.struktura&&RR.struktura.nove||[],nS=nove.reduce((a,x)=>a+(+x||0),0),nh=nS>0?Math.round((+nove[2]||0)/nS*100):0;
+    if(!(D.stS>0))return {c:"Není co přesouvat, začínáme z měsíčních plateb.",s:["Zatím nemáte peníze, které bychom přesouvali. <b>Začneme od měsíčních plateb a první bude rezerva.</b>"],q:"",t:"Jedna věta a dál, nebo slide vynech."};
+    return grp===1?{c:"Kde peníze leží dnes. Popiš, nehodnoť.",
+      s:[`Dnes máte ${N(D.stS)} a <b>${D.hotPct}${NB}% z toho je na účtech a ve spoření</b>.`,D.volna>=20000&&S.inflace>0?`Nad rezervu je to ${N(D.volna)}. Kdyby ležely bez úroku, při inflaci ${pc(S.inflace)} za rok ztratí zhruba <b>${N(Math.round(D.volna*S.inflace/100)*100)}</b> kupní síly.`:""].filter(Boolean),
+      q:"K čemu jsou tyhle peníze určené?",t:"Neříkej, že to dělali špatně. Dnešní stav měl svůj důvod."}
+     :{c:"Každá část peněz má svůj úkol.",s:[`Po přesunu bude v hotovosti ${nh}${NB}%.${D.rez?` <b>Rezerva ${N(D.rez)} zůstává po ruce</b>, na tu nesaháme.`:""}`,"Nepřidáváme vám peníze, které byste neměli. Dáváme práci těm, které už máte."],q:"Je mezi tím něco, na co nechcete sahat?",o:scrObj(D,"st"),t:"Co klient jmenuje, nech v plánu. Nepřemlouvej."}}
+  if(g==="tx"||g==="to"){const T=sk.t,to=g==="to",dt=sk.det;
+    if(dt&&dt.kind==="poj")return dt.fit?{c:"Cena se slevou.",s:[`Se slevou to vychází na <b>${M(RR.nnFit?RR.nnFit.celkem:0)}</b>. Krytí zůstává stejné.`],q:"",t:"Sleva se pravidelně vyhodnocuje. Neprodávej ji jako jistotu."}
+      :{c:"Připojištění a cena na jednom místě.",s:["Tohle už znáte, jen je to pohromadě: invalidita, úmrtí"+(D.kat.some(x=>x.k.pn&&x.k.pn.treba)?", dlouhá nemoc":"")+" podle toho, co jsme prošli.",`<b>Celkem ${M(D.nn)}.</b> Výluky projdeme spolu před podpisem.`],q:"Je tu něco, čemu nerozumíte?",t:"Neotevírej cenu znovu, klient ji už odsouhlasil."};
+    if(dt&&dt.kind==="prod"){const p=dt.p||{},P0=(RR.poplatky||[]).find(x=>x.k===p.k)||{},sl=p.s||(((RR.pozice||[]).find(x=>x.k===p.k)||{}).s)||[],dip=!!p.dip||/DIP/.test(p.nazev||"");
+      const role=sl[0]>=50?"růst. Je na peníze, které roky nebudete potřebovat, a některé roky půjde i dolů":sl[1]>=50?"stabilita. Kolísá méně než akcie, ale kolísá taky":"likvidita. Peníze po ruce";
+      const fee=P0.auv?"Poplatek je podle tarifu depozitu.":P0.nofee||!(P0.vstup>0)?"Bez vstupního poplatku.":`Vstupní poplatek ${pc(P0.vstup)}${P0.vstupJ>0||P0.vstupM>0?`, tedy ${[P0.vstupJ>0?N(P0.vstupJ)+" jednorázově":"",P0.vstupM>0?N(P0.vstupM)+" z každé měsíční platby":""].filter(Boolean).join(" a ")}`:""}.${P0.conseq?` Správa ${pc(S.cq_mgmt||0)} ročně a ${pc(S.cq_success||0)} ze zisku, jen když zisk je.`:""}`;
+      return {c:"K čemu to je a kolik to stojí. Dvě věty.",s:[`<b>${esc(p.nazev||(T&&T.do)||"")}</b>: úkol je ${role}.`,fee,dip?`Tohle jde přes DIP, takže si vklady odečtete z daní${RR.renta&&RR.renta.danRok>0?`, u vás ${N(RR.renta.danRok)} ročně`:""}. <b>Podmínka: aspoň 10 let a výběr nejdřív v 60.</b> Dřívější výběr znamená úlevu vrátit.`:""].filter(Boolean),
+        q:"Je k tomu něco nejasné?",t:"Historické výnosy na slidu nejsou slib, řekni to nahlas. Ve složení fondu se nevrtej, dokud se klient nezeptá."}}
+    if(!T&&!sk.keep)return {c:to?"Kolik půjde každý měsíc a kam.":"Mechanika přesunu. Rychle a srozumitelně.",
+      s:to?[`Každý měsíc půjde do plánu <b>${N(sk.sum)}</b>, ${sk.n} ${scrPl(sk.n,"trvalý příkaz","trvalé příkazy","trvalých příkazů")}. Nastavíte ${sk.n===1?"ho":"je"} jednou.`]
+        :[`Teď mechanika. ${sk.n} ${scrPl(sk.n,"převod","převody","převodů")}, dohromady <b>${N(sk.sum)}</b>.${D.rez?` Rezerva ${N(D.rez)} zůstává, kde ji potřebujete.`:""}`],
+      q:to?"":"Je něco z toho, co dnes máte, k čemu máte vztah a nechcete se toho zbavit?",t:"Celkovou částku klient zná. Tady už neprodávej, jen ukaž cestu."};
+    if(sk.keep)return {c:"Co zůstává, jak je.",s:[`Tohle necháváme být: ${vyjmenuj(sk.keep.map(x=>`<b>${esc(x.do||x.z)}</b>`))}. <b>Funguje to, není důvod to měnit.</b>`],q:"",t:"Řekni to nahlas. Klient vidí, že neměníš věci jen kvůli změně."};
+    const z=esc(T.z),d=esc(T.do),rusi=/Stavební|Termín|Penzijní připoj|fond|ETF|Akcie/i.test(T.z||"")&&!to;
+    if(T.k==="poj")return {c:"Ochrana je jeden z trvalých příkazů.",s:[`A <b>${N(T.castka)}</b> jde na ochranu toho všeho.`],q:"",t:"Nic nevysvětluj znovu."};
+    return {c:"Jeden převod, jedna věta.",
+      s:[to?`<b>${M(T.castka)}</b> půjde do: <b>${d}</b>.`:`<b>${N(T.castka)}</b>. Odkud: ${z}. Kam: <b>${d}</b>.`,
+         T.chybi?`<b class="red">Na tuhle částku zatím chybí zdroj.</b> Uprav návrh, než to ukážeš klientovi.`:T.bezpoplatku?"Převod penzijka je bez poplatku. Projdeme spolu, co se tím mění u státního příspěvku a výplaty.":T.naUcet?"Zůstává to jako hotovost.":rusi?mut("řekni jednou větou, co klient ukončením ztrácí: výpovědní lhůtu, poplatek nebo státní podporu"):""].filter(Boolean),q:"",t:"Když pozornost klesá, řekni „ostatní fungují stejně“ a proklikni."}}
+  if(g==="r2")return {c:"Říct cenu dřív, než se klient zeptá.",
+    s:["A teď to, co většina lidí chce vědět a nezeptá se. <b>Kolik to celé stojí.</b>",
+       D.feeJ||D.feeM?`Vstupní poplatky: <b>${[D.feeJ?N(D.feeJ)+" jednou":"",D.feeM?N(D.feeM)+" měsíčně":""].filter(Boolean).join(" a ")}</b>. Nejsou navíc, plán s nimi už počítá.${(RR.poplatky||[]).some(x=>x.conseq&&(x.vstupJ||x.vstupM))?` U portfolií Conseq je to ještě ${pc(S.cq_mgmt||0)} ročně za správu a ${pc(S.cq_success||0)} ze zisku.`:""}`:D.inv?"Vstupní poplatky u těchhle produktů neplatíte. Roční správa je započtená ve výnosu.":"Žádné investiční poplatky v plánu nemáte.",
+       "Z toho je i moje provize. <b>Radši vám řeknu cenu na začátku, než abyste ji našli za pět let.</b>"],
+    q:"Víme teď, kolik to stojí a proč?",
+    o:D.inv?[["„"+v.x("Dám to do ETF sám","Dám to do ETF sama","Dáme to do ETF sami")+", je to levnější.“","„Na poplatcích ano. Tady platíte i za plán, každoroční přepočet a za to, že v propadu nezůstanete "+v.x("sám","sama","sami")+". Jak jste to "+v.l("řešil")+" při posledním poklesu?“ Když to zvládá, uznej to."],["„Kolik z toho máte vy?“","Řekni částku nebo procento, bez vytáček. Měj ji spočítanou předem."]]:[],
+    t:"Výnos nikdy neříkej jako jistotu: „plán počítá s…“, „některé roky budou horší“."};
+  /* ---------- osa, majetek, cash flow ---------- */
+  if(g==="tl"||g==="gr"){const u=sk.u||{},ev=lbl.replace(/^[^:]+:\s*/,""),evS=esc(ev),rok=u.datum?new Date(u.datum).getFullYear():"",c=u.cil?D.cile.find(x=>x.n===u.cil.nazev):null,rn=RR.renta||{};
+    const dor=!D.rentaKr&&rn.starobni>0&&rn.dor>0&&rn.dor<rn.mesicne&&(rn.faze||[]).length<=1;
+    const line=u.typ==="cil"&&c?(c.kr?`${rok}: „${evS}“. Z dnešních čísel tu vychází <b>${N(c.kc)}</b> místo ${N(c.puv)}. Každý rok to zkusíme posunout.`:`<b>${rok}. „${evS}“, ${N(c.kc)}. Zaplaceno z vlastního.</b>`)
+      :u.typ==="renta"?`<b>${rok}. Začínáte brát rentu.</b> ${D.renta?`Dohromady ${M(D.renta)}${dor?`: stát dá ${N(rn.starobni)} a zbytek dorovná plán`:""}.`:""}`
+      :u.typ==="refix"?`${rok}: končí fixace. <b>Ozvu se vám s předstihem a projdeme nové sazby.</b>`
+      :u.typ==="splaceno"?`${rok}: úvěr „${esc((u.uver||{}).nazev||ev)}“ je splacený. <b>${u.uver&&u.uver.splatka>0?`Uvolní se ${M(u.uver.splatka)}.`:"Splátka se uvolní."}</b>`
+      :u.typ==="konecRenty"||/Konec renty/.test(ev)?`${rok?rok+": ":""}tady model počítá, že je renta vyčerpaná. Není to datum, kdy peníze zmizí bez varování. Každý rok to spolu zkontrolujeme.`
+      :/Koupě nemovitosti/.test(ev)?`${rok?rok+": ":""}stěhujete se. Výdaje se změní o splátku a plán s tím počítá.`:/^Konec:/.test(ev)?`${evS}: dočasný příjem končí a plán s tím počítá.`:/^Nahrazeno/.test(ev)?`${evS}: starý úvěr se doplatí a jeho splátka zmizí.`:`${rok?rok+": ":""}${evS}.`;
+    if(g==="tl"){if(grp===1)return {c:"Klient vidí svůj život, ne tabulku.",s:[`Teď film. <b>Takhle by mohlo vypadat vašich příštích ${scrLet((D.rentaRok||new Date().getFullYear()+20)-new Date().getFullYear())}.</b>`,"Dnes startujeme."],q:"",t:"Mluv o životě, ne o křivce."};
+      return {c:last?"Klient vybere bod, na kterém mu záleží nejvíc.":"Jeden bod, jedna věta.",s:[line],q:last?`Kdybyste ${v.l("měl")} tuhle osu doma na zdi, který bod byste si ${v.l("zakroužkoval")}?`:"",t:last?"Odpověď zapiš doslova. V závěru ji použiješ: „Abyste v roce … "+v.l("měl")+"…“":"Klikej plynule."}}
+    const krize="Jedna věc, kterou vám řeknu teď, abych vám ji nemusel říkat v krizi. <b>Trhy budou padat, jen nikdo neví kdy.</b> Budete mít chuť všechno prodat.";
+    if(last&&D.inv)return {c:"Domluvit se na krizi dřív, než přijde.",s:[grp===1?"Takhle by se mohl majetek vyvíjet. Je to model, ne slib.":line,krize,"<b>Až to přijde, zavoláte mi dřív, než cokoli uděláte.</b>"],q:"Domluveno?",t:"Tohle „domluveno“ chrání klienta před nejdražší chybou, prodejem v propadu. Připomeň ho, až trhy spadnou, a zavolej první."};
+    if(grp===1)return {c:"Předpoklad, ne slib.",s:["Takhle by se mohl vyvíjet váš majetek, v dnešních cenách. <b>Je to model na dlouhodobých průměrech, ne slib.</b> Některé roky budou nad čárou, jiné pod ní."],q:"",t:"Řekni sám, že křivka nikdy nebude takhle hladká."};
+    return {c:"Bod v grafu.",s:[line],q:"",t:"Tohle klient viděl na ose. Jedna věta, nebo rovnou klik."}}
+  if(g==="cft"){const L=lbl.replace(/^Cash flow: /,""),tx=scrTxt(f.h),min=/\d{4} · −/.test(tx);
+    if(L==="přehled")return {c:"Poslední kontrola: unese to rozpočet?",s:["Poslední kontrola. <b>Tohle je váš měsíční rozpočet až do důchodu, už s platbami do plánu.</b> Oranžová čára jsou příjmy, šedá výdaje, mezera mezi nimi je to, co vám zbývá."],q:"",t:"Čísla nech na další kliky."};
+    if(L==="celý plán")return min?{c:"Přiznat slabé místo.",s:["<b class=\"red\">Tady je místo, kde rozpočet spadne do mínusu.</b> Radši to řeším dnes než v tom roce.","Buď tam bude víc peněz stranou, nebo upravíme cíl."],q:"Co z toho vám připadá schůdnější?",t:"Neříkej, že je všechno v pořádku. Graf ukazuje opak."}
+      :{c:"Klid: plán nevezme víc, než klient má.",s:["<b>V žádném z těch bodů nejste v mínusu.</b> A když se něco uvolní, zase to dostane úkol."],q:"Uklidňuje vás to, nebo vás tam něco zaráží?",t:"„Zaráží“ ber jako dar. Lepší tady než doma."};
+    const num=k=>(tx.match(k)||[])[1],a=num(/Příjmy celkem (\d[\d ]*?) Kč/i),b=num(/Výdaje celkem(?: vč\. plánu)? (\d[\d ]*?) Kč/i),z=(tx.match(/Cash flow ([+−]\d[\d ]*?) Kč(?!.*Cash flow [+−])/)||[])[1],nb=x=>x.replace(/ /g,NB)+NB+"Kč";
+    return {c:"Bod v čase: "+esc(L),s:[a&&b?`${L==="Dnes"?"Dnes":esc(L)}: příjmy <b>${nb(a)}</b>, výdaje ${nb(b)}${z?`, zbývá <b>${nb(z.replace("+",""))}</b>`:""}.`:"Řekni tři čísla: příjmy, výdaje, kolik zbývá."],q:"",t:"Patnáct vteřin na bod. Rozpis, jen když se klient zeptá."}}
+  /* ---------- realizace a závěr ---------- */
+  if(g==="z"){const posl=!FR.slice(i+1).some(x=>/^(o\d)?z$/.test(x.g||"")&&!x.skip),G=lbl.replace(/^Realizace:?\s*/,"");
+    if(!G)return {c:"Ukázat, že první krok je jednoduchý.",s:[`Tady jsou konkrétní kroky.${D.stavZP&&D.nn?" <b>Nejdřív sjednáme nové pojištění a staré ukončíme, až ho pojišťovna přijme.</b> Ani den nebudete bez krytí.":""}`,"Většinu papírů připravím já. Teď se podívejme, co vám to přinese."],q:"",t:"Kroky jen přečti, nevysvětluj. Rozhodnutí přijde za chvíli."};
+    if(!/Jste připraveni/.test(G)){const s=/^Splnění cílů/.test(G)?(D.noIns?`${D.cile.length||D.renta?`${scrVelke(scrCile(D))}. `:""}<b>Každý cíl má svou cestu a svůj termín.</b>`:`${D.cile.length||D.renta?`${scrVelke(scrCile(D))}. `:""}<b>Tohle má v plánu svou cestu i ve chvíli, kdy se něco pokazí.</b>`)
+        :/^Daňová úleva/.test(G)?`Na daních se vám vrátí <b>${RR.renta&&RR.renta.danRok>0?N(RR.renta.danRok):"část vkladů"}</b> ročně, pokud splníte podmínky DIP. O potvrzení a daně vám připomenu.`
+        :/^Zajištěný příjem/.test(G)?(D.top&&D.top.gap>0?`Pamatujete na těch ${M(D.top.gap)}, které by chyběly? <b>Tohle je místo, kde přestávají být váš problém.</b>`:"Výpadek příjmu má v plánu řešení.")
+        :/^Rezerva/.test(G)?`${D.rez?`<b>${N(D.rez)} po ruce.</b> `:""}Když se rozbije auto nebo pračka, nesáhnete na investice.`
+        :/revize/i.test(G)?"<b>Jednou ročně to spolu přepočítáme.</b> Změní se práce, děti, bydlení, a plán s tím."
+        :/Jeden poradce/.test(G)?"Všechno máte na jednom místě a voláte jednomu člověku.":`<b>${esc(G)}.</b>`;
+      return {c:"Co z toho klient má. Jedna věta.",s:[s],q:"",t:"Nepřidávej další argumenty. Směřuj k rozhodnutí."}}
+    if(!posl)return {c:"Potvrdit plán prvního z páru, rozhodnutí až společně.",s:[`Tohle je plán, který má ${esc(scrJm(D.odd?D.odd.jmeno:""))}. Projdeme ještě druhý a pak se rozhodnete společně.`],q:"Je tu něco, co byste "+v.l("změnil")+"?",t:"Tady ještě neuzavírej."};
+    const all=RP?RP.map((o,j)=>scrData({g:"o"+j+"p"})):[D],zbS=all.reduce((a,x)=>a+x.zb,0),V=RP?scrData(null):D,vv=V.v,kr=V.kratce;
+    return {w:RP?"oba":"",c:"Rozhodnutí. Jejich slova, tři věty, menší riziko, jedno doporučení, ticho.",
+      s:[kr?`Na začátku jste ${vv.l("řekl")}: <i>${kr}</i> ${mut("a připomeň bod, který si klient zakroužkoval na ose")}`:mut("začni větou klienta z úvodu a bodem, který si zakroužkoval na ose"),
+         `Shrnu to třemi větami. ${V.noIns?"Peníze na nečekané výdaje máte stranou.":V.nn?"Příjem je chráněný, kdyby se něco stalo.":"Víte, co by udělal výpadek příjmu."} Peníze mají každý svůj cíl a čas. ${zbS>=1000?`A po všech výdajích vám pořád zbývá <b>${M(zbS)}</b>.`:zbS>=0?"Rozpočet to unese, ale těsně.":"<b class=\"red\">Rozpočet ale zatím nevychází, nejdřív ho musíme upravit.</b>"}`,
+         `Na škále od nuly do deseti: nakolik vám to dnes dává smysl? ${mut("9–10 pokračuj · 7–8 „Co by to posunulo na devítku?“ a vyřeš tu jednu věc · 6 a míň neuzavírej, vrať se k tomu, co nesedí")}`,
+         `Nic z toho není na doživotí. ${D.inv?"Měsíční investice můžete snížit nebo zastavit, jen zaplacený vstupní poplatek se nevrací. ":""}${V.nn?"Pojištění můžete do dvou měsíců od sjednání vypovědět s osmidenní výpovědní dobou. ":""}A za měsíc vám zavolám, jestli všechno běží.`,
+         zbS>=0?"<b>Moje doporučení je spustit to celé.</b>":"<b>Moje doporučení je dnes upravit částky a spustit až to, co se do rozpočtu vejde.</b>"],
+      q:zbS>=0?"Jdeme do toho?":"Uděláme to tak?",
+      o:scrObj(V,"z").concat([["„Musím si to rozmyslet.“","„Jasně. Co konkrétně si potřebujete ujasnit: částku, nebo jestli to vůbec řešit?“ Když se bojí chyby, ukaž menší první krok, nepřidávej varianty. Když to nechce, vrať se k tomu, co se stane, když se nic nezmění. A vždycky domluv přesný den a hodinu."],["„Ne.“","„Díky za upřímnost. Co rozhodlo?“ Zapiš si to a nenaléhej."]]),
+      t:"Po otázce nech ticho, klient potřebuje chvíli přemýšlet. Po „ano“ přestaň prodávat a řekni: „Skvělé. Papíry mám připravené, zabere to čtvrt hodiny. Za měsíc zavolám a za rok plán přepočítáme.“ Pak se zeptej: „Až budete doma, co by vás mohlo znejistit?“ a vyřeš to hned."}}
+  if(g==="e"){const kdo=[D.H||D.dluh>0?"řešil bydlení":"",D.deti?"měl malé děti":"",D.P.some(p=>p.osvc)?"podnikal":""].filter(Boolean);
+    return {c:"Klient pojmenuje, co mu schůzka dala. O jména neprosíš.",
+      s:["Děkuju za důvěru a za čas.",`<b>Co vám z toho, co jsme dnes prošli, pomohlo nejvíc?</b> ${mut("nech ho domluvit a zapiš si to")}`,
+         `${mut("jen když během schůzky někoho sám zmínil")} „${v.l("Zmínil")} jste [jméno]. Myslíte, že by mu podobný propočet pomohl? Stačí, když mu napíšete, že se ozvu.“`],
+      q:"Kdy se vám hodí, abych za měsíc zavolal?",
+      t:`Když nikoho nezmínil, neptej se na jména. Stačí: „Kdyby někdo kolem vás ${kdo.length?kdo.slice(0,2).join(" nebo "):"řešil peníze"}, vzpomeňte si na mě.“ Pokud dnes ještě ano nepadlo, tuhle část vynech a potvrď termín.`}}
   return {c:"",s:["Ke slidu „"+esc(lbl)+"“ zatím skript není. Popiš jednou větou, co klient vidí a co to pro něj znamená."],q:"Sedí?",t:""}}
 function scrHtml(i){const x=scrFor(i);if(!x)return "";const f=FR[i];
   return `<div class="scrh"><b>${i+1}. ${esc(f.lbl||"")}</b>${f.skip?' <span class="mut">· vynechaný</span>':""}</div>`+
    (x.c?`<div class="scrc">🎯 ${x.c}</div>`:"")+
+   (x.w?`<div class="scrc">👤 Mluv na: <b>${x.w}</b></div>`:"")+
+   (x.b&&x.b.length?`<div class="scro"><b>Před schůzkou</b>${x.b.map(t=>`<br>• ${t}`).join("")}</div>`:"")+
    `<div class="scrs">${x.s.map(t=>`<p>${t}</p>`).join("")}</div>`+
    (x.q?`<div class="scrq">❓ <b>${x.q}</b> <span class="mut">… a mlč.</span></div>`:"")+
-   (x.o?`<div class="scro">🛡 <b>Námitka ${x.o[0]}</b><br>${x.o[1]}</div>`:"")+
+   (x.o||[]).map(o=>`<div class="scro">🛡 <b>Námitka ${o[0]}</b><br>${o[1]}</div>`).join("")+
    (x.t?`<div class="scrt">💡 ${x.t}</div>`:"")}
 const SCR_CSS=`.scrh{font-size:15px;margin-bottom:6px}.scrc{color:var(--ink-2,#9a9a9a);font-size:13px;margin-bottom:8px}.scrs p{margin:0 0 8px;font-size:15.5px;line-height:1.5}.scrq{background:rgba(243,117,32,.12);border-left:3px solid #F37520;padding:8px 10px;border-radius:6px;margin:8px 0;font-size:15px}.scro{background:var(--fill,rgba(255,255,255,.05));padding:8px 10px;border-radius:6px;margin:8px 0;font-size:14px;line-height:1.45}.scrt{font-size:13.5px;color:var(--ink-2,#9a9a9a);margin-top:6px;line-height:1.45}.mut{color:var(--ink-2,#9a9a9a)}.red{color:#B85310}`;
 function scrRefresh(){if(!SCR)return;const p=$("#scr"),b=$("#bScr");if(b)b.setAttribute("aria-pressed",SCR.on);
