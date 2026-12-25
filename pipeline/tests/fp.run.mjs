@@ -1925,6 +1925,31 @@ tests["návrh realokace: pojištění – zrušení stávajícího (jen když ho
   eq([c.ma, c.nove], [false, false], "Neřešit pojištění: v realokaci nic o pojištění");
   eq(errors, [], "chyby v konzoli"); await ctx.close();
 };
+/* Skript na míru: každý slide má vlastní text složený z dat klienta, čísla sedí s plánem a rozhodovací otázka padne jen jednou. */
+tests["skript: na míru z dat klienta u každého slidu (jednotlivec, pár, oddělené finance, bez pojištění)"] = async () => {
+  const { ctx, page, errors } = await open();
+  const zaklad = await page.evaluate(() => inp());
+  const par = { klient: Object.assign({}, zaklad.klient, { titul: "Ing.", jmeno: "Petr Novák", zam: 52000, hruba: 66000, vydaje_osobni: 24000, vydaje_dom: 17000 }),
+    partner: { zapnuto: true, jmeno: "Jana Nováková", narozen: "1990-02-01", zam: 34000, hruba: 42000, vydaje_osobni: 17000, vydaje_dom: 11000, inv1: 6000, inv2: 7500, inv3: 12500, starobni: 16000 },
+    deti: [{ jmeno: "Eliška", narozen: "2019-03-01" }], cile: [{ nazev: "Auto", castka: 400000, za_let: 4 }],
+    motivace: "Děti mají mít lepší start než my.", pojisteni: { zivotni: { stav: 1200, navrh: "" } } };
+  const skripty = () => page.evaluate(() => FR.map((f, i) => ({ g: f.g, lbl: f.lbl, s: scrHtml(i).replace(/<[^>]+>/g, " ").replace(/[\s\u00a0]+/g, " ") })));
+  for (const [kdo, plan] of [["jednotlivec", {}], ["pár", par], ["oddělené finance", Object.assign({}, par, { fin: { spolecne: false } })], ["bez pojištění", { fin: {}, nastaveni: { bez_pojisteni: true } }]]) {
+    await setPlan(page, plan);
+    const o = await skripty();
+    const spatne = o.filter(x => /zatím skript není|undefined|NaN|\[object|Infinity/.test(x.s)).map(x => `${x.g} ${x.lbl}`);
+    eq(spatne, [], `${kdo}: slidy bez skriptu nebo s chybou v textu`);
+    eq(o.filter(x => /Jdeme do toho\?/.test(x.s)).length, 1, `${kdo}: rozhodovací otázka jen jednou`);
+    if (kdo === "pár") {
+      assert(/pane inženýre/.test(o[0].s), "oslovení titulem: " + o[0].s.slice(0, 300));
+      assert(o.some(x => /„Auto“/.test(x.s)), "cíl klienta ve skriptu");
+      assert(o.some(x => /Děti mají mít lepší start než my/.test(x.s)), "motivace klienta v závěru");
+      assert(o.some(x => /Námitka „Pojistku už mám/.test(x.s)), "má pojistku: námitka u slidu ŽP");
+    }
+    if (kdo === "bez pojištění") assert(!o.some(x => /Pojistku už mám/.test(x.s)), "bez pojištění: žádná námitka k pojistce");
+  }
+  eq(errors, [], "chyby v konzoli"); await ctx.close();
+};
 let ok = 0, bad = 0;
 for (const [name, fn] of Object.entries(tests).filter(([n])=>n.includes(process.env.F||""))) {
   const t0 = Date.now();
